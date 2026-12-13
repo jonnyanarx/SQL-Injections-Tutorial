@@ -6,7 +6,7 @@ The whole lesson is one HTML file with no dependencies. Open `index.html` in a b
 
 ## What's inside
 
-14 steps, from "what is a database query" to "how to prove the scanner wrong":
+15 steps, from "what is a database query" to "how to prove the scanner wrong":
 
 1. The case in plain words
 2. How an app talks to a database
