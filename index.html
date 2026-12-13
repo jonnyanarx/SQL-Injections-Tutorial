@@ -47,7 +47,7 @@ main{padding:28px 48px 120px;max-width:1180px}
 section.step{padding-top:24px;border-top:1px solid var(--line);margin-top:40px}
 section.step:first-of-type{border-top:none;margin-top:0}
 .kicker{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;color:var(--accent)}
-.kicker.game{color:var(--bad)}
+.kicker.gk{color:var(--bad)}
 section.step > h2{margin-top:.2em}
 .hero{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:28px 32px;margin-bottom:10px}
 .hero p.lead{font-size:1.1rem;color:var(--muted);margin:.2em 0 1em}
@@ -174,7 +174,7 @@ button:disabled{opacity:.5;cursor:default}
     <li><a href="#s2"><span class="n">2</span>How an app talks to a database</a></li>
     <li><a href="#s3"><span class="n">3</span>What SQL injection is</a></li>
     <li><a href="#s4" class="gl"><span class="n">4</span>Game 1: Injection lab</a></li>
-    <li><a href="#s5"><span class="n">5</span>How protection works</a></li>
+    <li><a href="#s5" class="gl"><span class="n">5</span>Protection + lab</a></li>
     <li><a href="#s6"><span class="n">6</span>How a scanner finds SQLi</a></li>
     <li><a href="#s7"><span class="n">7</span>Boolean-blind in depth</a></li>
     <li><a href="#s8"><span class="n">8</span>What the scanner did here</a></li>
@@ -183,7 +183,8 @@ button:disabled{opacity:.5;cursor:default}
     <li><a href="#s11"><span class="n">11</span>Why the scanner was fooled</a></li>
     <li><a href="#s12"><span class="n">12</span>Your reusable checklist</a></li>
     <li><a href="#s13"><span class="n">13</span>Quiz</a></li>
-    <li><a href="#s14"><span class="n">14</span>Glossary</a></li>
+    <li><a href="#s14" class="gl"><span class="n">14</span>Bonus: advanced lab</a></li>
+    <li><a href="#s15"><span class="n">15</span>Glossary</a></li>
   </ol>
 </nav>
 
@@ -326,62 +327,23 @@ var rows = db.Query(sql);</code></pre>
 <!-- ============================ STEP 4: GAME 1 ============================ -->
 <section class="step" id="s4">
   <div class="prose">
-  <div class="kicker game">Step 4 · Game 1</div>
-  <h2>The injection lab: break it, then fix it</h2>
-  <p>This is a working mini-database (SQL Server dialect, simplified) behind a tiny API. It has two tables: <code>PricingSet</code>, which the app is meant to show, and <code>Users</code>, which the app <b>never</b> shows. Your job is to complete the missions using only the input box, exactly as an attacker would. Then switch on the protections and see your attacks fail.</p>
+  <div class="kicker gk">Step 4 · Game 1</div>
+  <h2>The injection lab: break it</h2>
+  <p>This is a working mini-database (SQL Server dialect, simplified) behind a tiny API. It has two tables: <code>PricingSet</code>, which the app is meant to show, and <code>Users</code>, which the app <b>never</b> shows. Your job is to complete the four missions using only the input box, exactly as an attacker would. In Step 5 you'll switch on protections and watch the same attacks fail, and the optional bonus lab near the end has more advanced missions.</p>
   <p class="mini">How to read the screen: <b>Server code</b> shows how the API builds the query. <b>SQL the database receives</b> shows the final query with your input underlined (yellow = stayed data, pink = became code). <b>Database</b> shows the real table contents, so you can see damage happen. Stuck? Each mission has a <b>Hint</b> button that shows which syntax to use, and a <b>Show me the answer</b> button that fills in a working payload.</p>
   </div>
 
-  <div class="game" id="lab">
-    <h3>🧪 SQL injection lab <span class="score" id="labScore" style="float:right;font-size:.9rem;color:var(--muted)">0 / 8 missions</span></h3>
-    <div class="controls">
-      <label>Endpoint
-        <select id="labCtx">
-          <option value="search">Search by name: LIKE '%…%'</option>
-          <option value="id">Get by Id: WHERE Id = …</option>
-        </select></label>
-      <label>Protection
-        <select id="labMode">
-          <option value="none">None: string concatenation</option>
-          <option value="escape">Escape quotes (' → '')</option>
-          <option value="param">Parameterized query</option>
-        </select></label>
-      <label><input type="checkbox" id="labVerbose" checked> Show detailed DB errors in responses</label>
-    </div>
-    <div class="controls">
-      <input type="text" class="payload" id="labInput" value="drx" spellcheck="false" autocomplete="off">
-      <button class="primary" id="labSend">Send request</button>
-      <button class="danger" id="labReset">Reset database</button>
-    </div>
-    <div class="wait" id="labWait"><span id="labWaitTxt">Waiting for the server…</span><div class="bar"><div id="labWaitBar"></div></div></div>
-
-    <div class="grid2" style="margin-top:8px">
-      <div>
-        <div class="panel"><h4>Server code</h4><pre class="serverCode" id="labCode"></pre></div>
-        <div class="panel" style="margin-top:10px"><h4>SQL the database receives</h4><div class="sql" id="labSql"></div>
-          <div class="legend"><span><i class="sw" style="background:#ffd666"></i>your input, still data</span><span><i class="sw" style="background:#ff5c8a"></i>your input, now SQL code</span><span><i class="sw" style="background:#7f8596"></i>comment (ignored)</span></div>
-          <div class="verdict neutral" id="labVerdict">Send a request to see what happens.</div>
-        </div>
-        <div class="panel" style="margin-top:10px"><h4>HTTP response <span id="labStatus"></span></h4><pre class="resp" id="labResp">(nothing sent yet)</pre></div>
-      </div>
-      <div>
-        <div class="panel"><h4>Database (what is really stored)</h4><div id="labDb"></div></div>
-        <div class="panel" style="margin-top:10px"><h4>Database activity</h4><ol class="activity" id="labAct"></ol></div>
-      </div>
-    </div>
-
-    <h4 style="margin:18px 0 6px">Missions</h4>
-    <ul class="missions" id="labMissions"></ul>
-  </div>
+  <div class="game" id="lab"></div>
 
   <div class="prose">
-    <div class="callout plain"><b>What the lab shows, in one sentence</b>Every attack works only because the input crosses from "data" into "code". The moment the query and the data travel separately (parameterized mode), the same text is just a strange search term.</div>
+    <div class="callout plain"><b>What the lab shows, in one sentence</b>Every attack works only because the input crosses from "data" into "code": the pink part of the query is text you typed that the database ran as instructions.</div>
     <p class="mini">Simplifications: one dialect (SQL Server-like), a subset of SQL, and UNION type rules are relaxed. Real SQL Server is stricter, but the behaviour you see is the same in spirit.</p>
   </div>
 </section>
 
 <!-- ============================ STEP 5 ============================ -->
-<section class="step prose" id="s5">
+<section class="step" id="s5">
+  <div class="prose">
   <div class="kicker">Step 5</div>
   <h2>How protection works (and why some fixes are weak)</h2>
 
@@ -396,14 +358,23 @@ cmd.Parameters.AddWithValue("@p", "%" + searchValue + "%");</code></pre>
   <h3>The weak fix: escaping quotes</h3>
   <p>"Escaping" means replacing each <code>'</code> with <code>''</code> (in SQL, two quotes inside a text mean "a literal quote character"). It does stop the attacker closing the text in a <b>string</b> context. But:</p>
   <ul>
-    <li><b>Number contexts have no quotes.</b> <code>WHERE Id = </code> + <code>0 OR 1=1</code> needs no quote at all. Escaping does nothing. (Mission 8 in the lab.)</li>
+    <li><b>Number contexts have no quotes.</b> <code>WHERE Id = </code> + <code>0 OR 1=1</code> needs no quote at all. Escaping does nothing. (Mission 2 in the protection lab below.)</li>
     <li>It's easy to forget one place, or to escape in one layer and decode in another.</li>
     <li>Character-set tricks and "second-order" injection (data stored safely, later reused unsafely) have broken escaping in real systems.</li>
   </ul>
   <p>Escaping tries to clean the data so it's safe to mix with code. Parameterization never mixes them in the first place, which is why it's the recommended fix.</p>
 
   <h3>Typed input: the 142,000 HTTP 400s in this scan</h3>
-  <p>The customer's API is ASP.NET Core. Its <b>model binding</b> converts JSON into typed C# objects. If a field is declared as a number and the scanner sends <code>5 OR 1=1</code>, the framework rejects the request with <code>400 "One or more validation errors occurred."</code> <b>before</b> any application code runs. The Dec 12 scan got 142,321 such 400s out of 764k requests (~19%). They are not a problem; they are a sign of strict, typed data handling. Try it: lab, "Get by Id" endpoint, parameterized mode, input <code>0 OR 1=1</code>.</p>
+  <p>The customer's API is ASP.NET Core. Its <b>model binding</b> converts JSON into typed C# objects. If a field is declared as a number and the scanner sends <code>5 OR 1=1</code>, the framework rejects the request with <code>400 "One or more validation errors occurred."</code> <b>before</b> any application code runs. The Dec 12 scan got 142,321 such 400s out of 764k requests (~19%). They are not a problem; they are a sign of strict, typed data handling. Try it in the protection lab below: "Get by Id" endpoint, parameterized mode, input <code>0 OR 1=1</code>.</p>
+
+  <h3>Try it: the protection lab</h3>
+  <p>Same mini-database and endpoints as Game 1, now with a <b>Protection</b> switch. Replay your Game 1 attacks under each setting and watch the <b>SQL the database receives</b> panel: yellow means your input stayed data, pink means it became code.</p>
+  </div>
+
+  <div class="game" id="plab"></div>
+
+  <div class="prose">
+  <div class="callout plain"><b>What the protection lab shows</b>Once the query and the data travel separately (parameterized mode), the same attack text is just a strange search term. Escaping only helps where your input sits inside quotes.</div>
 
   <h3>Defence in depth (helps, but does not fix)</h3>
   <ul>
@@ -411,6 +382,7 @@ cmd.Parameters.AddWithValue("@p", "%" + searchValue + "%");</code></pre>
     <li><b>Hiding error messages:</b> stops error-based leaks, but the injection is still there. Attackers switch to "blind" techniques, which is exactly what boolean-blind and time-based detection are for.</li>
     <li><b>WAF:</b> blocks known payload patterns; attackers vary payloads to get around it.</li>
   </ul>
+  </div>
 </section>
 
 <!-- ============================ STEP 6 ============================ -->
@@ -576,7 +548,7 @@ cmd.Parameters.AddWithValue("@p", "%" + searchValue + "%");</code></pre>
 <!-- ============================ STEP 10: GAME 2 ============================ -->
 <section class="step" id="s10">
   <div class="prose">
-  <div class="kicker game">Step 10 · Game 2</div>
+  <div class="kicker gk">Step 10 · Game 2</div>
   <h2>Be the detective: which server is really injectable?</h2>
   <p>Two servers answer the same suggestion endpoint, with the same 40 pricing-set names. <b>One</b> glues your text into a SQL query (really vulnerable). <b>The other</b> is a fuzzy search engine (like the customer's endpoint). Both answer HTTP 200 with up to 10 names, and both would make a scanner suspicious. You don't know which is which; they're shuffled every round.</p>
   <p>Run experiments, compare the response hashes (same colour = identical body), then give your verdict. The payloads use <code>%'</code> because the vulnerable server's input lands inside <code>LIKE '%…%'</code> (see "context", step 3).</p>
@@ -701,9 +673,24 @@ cmd.Parameters.AddWithValue("@p", "%" + searchValue + "%");</code></pre>
   <div id="quiz"></div>
 </section>
 
-<!-- ============================ STEP 14 ============================ -->
-<section class="step prose" id="s14">
-  <div class="kicker">Step 14</div>
+<!-- ============================ STEP 14: BONUS LAB ============================ -->
+<section class="step" id="s14">
+  <div class="prose">
+  <div class="kicker gk">Step 14 · Bonus (optional)</div>
+  <h2>Advanced lab: more attacks to try</h2>
+  <p>For those who want to play more. It's the same mini-database as Game 1, with every switch available. These missions go further than reading data: changing the database, and a blind technique that works even when the app shows nothing.</p>
+  </div>
+
+  <div class="game" id="alab"></div>
+
+  <div class="prose">
+  <p class="mini">Free play: after the missions, try your own payloads. For example, turn off detailed errors and see which Game 1 attacks still work, or replay these attacks with Protection set to "Parameterized query".</p>
+  </div>
+</section>
+
+<!-- ============================ STEP 15 ============================ -->
+<section class="step prose" id="s15">
+  <div class="kicker">Step 15</div>
   <h2>Glossary</h2>
   <table>
     <tr><th>Term</th><th>Meaning</th></tr>
@@ -1024,7 +1011,6 @@ const LAB_SEED={tables:{
 }};
 const SECRETS=['admin','j.doe','svc_report','pbkdf2$a91f03c7e2','pbkdf2$5be7d21f90','pbkdf2$07c4e8aa13'];
 const cloneDb=db=>({tables:Object.fromEntries(Object.entries(db.tables).map(([k,t])=>[k,{name:t.name,cols:t.cols.map(c=>({...c})),rows:t.rows.map(r=>({...r}))}]))});
-let labDb=cloneDb(LAB_SEED);
 const $=id=>document.getElementById(id);
 
 const MISSIONS=[
@@ -1052,21 +1038,9 @@ const TIPS={
   union:"Shape: <code>' UNION SELECT &lt;number&gt;, &lt;text&gt; FROM &lt;table&gt;-- </code>. The table is <code>Users</code>, its columns are <code>Id</code>, <code>Username</code>, <code>PasswordHash</code>. SQL Server joins text with <code>+</code>. Type a nonsense word before the quote so the real search finds nothing.",
   damage:"Finish the app's statement with <code>';</code>, then write your own: <code>DROP TABLE &lt;name&gt;</code> or <code>DELETE FROM &lt;name&gt;</code>. End with <code>-- </code>. Shape: <code>'; &lt;your statement&gt;-- </code>",
   time:"SQL Server's wait command is <code>WAITFOR DELAY 'h:m:s'</code>, for example <code>'0:0:3'</code> for 3 seconds. Run it as a second statement after <code>';</code> and end with <code>-- </code>. (<code>SLEEP()</code> is MySQL and won't work here.)",
-  param:"No new syntax: change <b>Protection</b> to <b>Parameterized query</b>, then send a payload that worked before, for example the one from mission 1.",
+  param:"No new syntax: change <b>Protection</b> to <b>Parameterized query</b>, then send a payload that worked in Game 1, for example the one from its first mission.",
   escape:"Set <b>Endpoint</b> to <b>Get by Id</b>. Escaping only changes <code>'</code>, and the Id goes into the query with no quotes around it, so you don't need a quote at all. Shape: <code>&lt;number&gt; OR &lt;always true&gt;</code>"
 };
-const tipOpen=new Set();
-const doneSet=new Set();
-function renderMissions(){
-  $('labMissions').innerHTML=MISSIONS.map((m,i)=>`<li class="${doneSet.has(m.id)?'done':''} ${tipOpen.has(m.id)?'tipopen':''}" data-m="${m.id}">
-    <div class="mtitle"><span class="check">${doneSet.has(m.id)?'✓':i+1}</span>${m.title}</div>
-    <div class="mbody">${m.body}</div>
-    <div class="mactions"><button class="chip" data-tip="${m.id}" aria-expanded="${tipOpen.has(m.id)}">💡 ${tipOpen.has(m.id)?'Hide hint':'Hint'}</button><button class="chip" data-hint="${m.id}">Show me the answer</button></div>
-    <div class="tip">${TIPS[m.id]||''}</div><div class="explain">✅ ${m.explain}</div></li>`).join('');
-  $('labScore').textContent=`${doneSet.size} / ${MISSIONS.length} missions`;
-  $('labMissions').querySelectorAll('[data-tip]').forEach(b=>b.onclick=()=>{ const id=b.dataset.tip; tipOpen.has(id)?tipOpen.delete(id):tipOpen.add(id); renderMissions(); });
-  $('labMissions').querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{ const m=MISSIONS.find(x=>x.id===b.dataset.hint); $('labCtx').value=m.hint.ctx; $('labMode').value=m.hint.mode; $('labInput').value=m.hint.x; updateLabCode(); $('labInput').focus(); });
-}
 const TPL={search:["SELECT Id, Name FROM PricingSet WHERE Name LIKE '%","%'"], id:["SELECT Id, Name FROM PricingSet WHERE Id = ",""]};
 function codeFor(ctx,mode){
   if(ctx==='search'){
@@ -1078,106 +1052,166 @@ function codeFor(ctx,mode){
   if(mode==='escape') return `// PricingSetController.cs   GET /api/PricingSet?id=...\nstring id = Request.Query["id"];\nvar safe = id.Replace("'", "''");   // escape quotes\nvar sql = "SELECT Id, Name FROM PricingSet WHERE Id = " + safe;\nvar rows = db.Query(sql);`;
   return `// PricingSetController.cs   GET /api/PricingSet?id=...\npublic IActionResult Get(int id)        // typed: model binding\n{\n    cmd.CommandText = "SELECT Id, Name FROM PricingSet WHERE Id = @id";\n    cmd.Parameters.AddWithValue("@id", id);\n    ...`;
 }
-function updateLabCode(){ $('labCode').textContent=codeFor($('labCtx').value,$('labMode').value); }
-function renderDb(prevDb){
-  const order=['PricingSet','Users'];
-  let html='';
-  order.forEach(name=>{
-    const t=labDb.tables[name];
-    if(!t){ html+=`<div class="dropped">✖ Table ${name} was DROPPED (destroyed)</div>`; return; }
-    const prevRows=prevDb&&prevDb.tables[name]?prevDb.tables[name].rows.length:null;
-    const lost=prevRows!==null&&prevRows>t.rows.length?` <span class="tag bad">${prevRows-t.rows.length} row(s) deleted</span>`:'';
-    html+=`<table class="dbt"><caption>${name}${name==='Users'?' <span class="tag neutral">never shown by the app</span>':''}${lost}</caption><tr>${t.cols.map(c=>`<th>${c.n}</th>`).join('')}</tr>`;
-    if(!t.rows.length) html+=`<tr><td colspan="${t.cols.length}" style="color:var(--bad)">(empty)</td></tr>`;
-    t.rows.forEach(r=>{ html+=`<tr class="${r.__changed?'new':''}">${t.cols.map(c=>`<td>${esc(r[c.n]===null?'NULL':r[c.n])}</td>`).join('')}</tr>`; });
-    html+='</table>';
-  });
-  $('labDb').innerHTML=html;
+function labMarkup(p,o){
+  return `<h3>${o.title} <span class="score" id="${p}Score" style="float:right;font-size:.9rem;color:var(--muted)"></span></h3>
+    <div class="controls">
+      <label>Endpoint
+        <select id="${p}Ctx">
+          <option value="search">Search by name: LIKE '%…%'</option>
+          <option value="id">Get by Id: WHERE Id = …</option>
+        </select></label>
+      ${o.protection?`<label>Protection
+        <select id="${p}Mode">
+          <option value="none">None: string concatenation</option>
+          <option value="escape">Escape quotes (' → '')</option>
+          <option value="param">Parameterized query</option>
+        </select></label>`:''}
+      <label><input type="checkbox" id="${p}Verbose" checked> Show detailed DB errors in responses</label>
+    </div>
+    <div class="controls">
+      <input type="text" class="payload" id="${p}Input" value="drx" spellcheck="false" autocomplete="off" aria-label="Value sent to the API">
+      <button class="primary" id="${p}Send">Send request</button>
+      <button class="danger" id="${p}Reset">Reset database</button>
+    </div>
+    <div class="wait" id="${p}Wait"><span id="${p}WaitTxt">Waiting for the server…</span><div class="bar"><div id="${p}WaitBar"></div></div></div>
+    <div class="grid2" style="margin-top:8px">
+      <div>
+        <div class="panel"><h4>Server code</h4><pre class="serverCode" id="${p}Code"></pre></div>
+        <div class="panel" style="margin-top:10px"><h4>SQL the database receives</h4><div class="sql" id="${p}Sql"></div>
+          <div class="legend"><span><i class="sw" style="background:#ffd666"></i>your input, still data</span><span><i class="sw" style="background:#ff5c8a"></i>your input, now SQL code</span><span><i class="sw" style="background:#7f8596"></i>comment (ignored)</span></div>
+          <div class="verdict neutral" id="${p}Verdict">Send a request to see what happens.</div>
+        </div>
+        <div class="panel" style="margin-top:10px"><h4>HTTP response <span id="${p}Status"></span></h4><pre class="resp" id="${p}Resp">(nothing sent yet)</pre></div>
+      </div>
+      <div>
+        <div class="panel"><h4>Database (what is really stored)</h4><div id="${p}Db"></div></div>
+        <div class="panel" style="margin-top:10px"><h4>Database activity</h4><ol class="activity" id="${p}Act"></ol></div>
+      </div>
+    </div>
+    <h4 style="margin:18px 0 6px">Missions</h4>
+    <ul class="missions" id="${p}Missions"></ul>`;
 }
-function addActivity(items){
-  const ol=$('labAct');
-  items.forEach(it=>{ const li=document.createElement('li'); li.className=it.type; li.textContent=it.text; ol.appendChild(li); });
-  ol.scrollTop=ol.scrollHeight;
-}
-let labBusy=false;
-async function labSend(){
-  if(labBusy) return;
-  const ctx=$('labCtx').value, mode=$('labMode').value, input=$('labInput').value, verbose=$('labVerbose').checked;
-  const [pre,suf]=TPL[ctx];
-  const prevDb=cloneDb(labDb);
-  Object.values(labDb.tables).forEach(t=>t.rows.forEach(r=>delete r.__changed));
-  let status=200, body='', res=null, code=false, delay=0;
-  const vulnSql=pre+input+suf;
-  const wouldBeCode=regionIsCode(tokenize(vulnSql).toks,pre.length,pre.length+input.length);
-  const t0=30+Math.floor(Math.random()*15);
-  if(mode==='param'){
-    if(ctx==='search'){
-      $('labSql').innerHTML=renderSql("SELECT Id, Name FROM PricingSet WHERE Name LIKE @p").html+`\n<span class="tk-cmt">-- parameter sent separately, as a value:</span>\n<span class="tk-var">@p</span> <span class="tk-op">=</span> <span class="u">${esc(JSON.stringify('%'+input+'%'))}</span>`;
-      const t=labDb.tables.PricingSet;
-      if(!t){ status=500; body=verbose?JSON.stringify({error:"Invalid object name 'PricingSet'."},null,1):'{"error":"Internal Server Error"}'; addActivity([{type:'err',text:"ERROR: Invalid object name 'PricingSet'."}]); }
-      else { const re=likeRe('%'+input+'%'); const rows=t.rows.filter(r=>re.test(r.Name)); body=JSON.stringify(rows.map(r=>({Id:r.Id,Name:r.Name})),null,1); addActivity([{type:'read',text:`SELECT (parameterized) → ${rows.length} row(s) returned`}]); res={rows}; }
-    } else {
-      if(!/^\s*-?\d+\s*$/.test(input)){
-        status=400; body=JSON.stringify({title:'One or more validation errors occurred.',status:400,errors:{id:[`The value '${input}' is not valid.`]}},null,1);
-        $('labSql').innerHTML='<span class="tk-cmt">-- nothing was sent to the database:\n-- ASP.NET model binding rejected the request because "id" must be an int.</span>';
-        addActivity([{type:'read',text:'(no query: request rejected with 400 before reaching the database)'}]);
+function createLab(p,o){
+  $(p).innerHTML=labMarkup(p,o);
+  const g=suffix=>$(p+suffix);
+  const missions=o.missions.map(id=>MISSIONS.find(m=>m.id===id));
+  const doneSet=new Set(), tipOpen=new Set();
+  let labDb=cloneDb(LAB_SEED), labBusy=false;
+  const getMode=()=>o.protection?g('Mode').value:'none';
+
+  function renderMissions(){
+    g('Missions').innerHTML=missions.map((m,i)=>`<li class="${doneSet.has(m.id)?'done':''} ${tipOpen.has(m.id)?'tipopen':''}" data-m="${m.id}">
+    <div class="mtitle"><span class="check">${doneSet.has(m.id)?'✓':i+1}</span>${m.title}</div>
+    <div class="mbody">${m.body}</div>
+    <div class="mactions"><button class="chip" data-tip="${m.id}" aria-expanded="${tipOpen.has(m.id)}">💡 ${tipOpen.has(m.id)?'Hide hint':'Hint'}</button><button class="chip" data-hint="${m.id}">Show me the answer</button></div>
+    <div class="tip">${TIPS[m.id]||''}</div><div class="explain">✅ ${m.explain}</div></li>`).join('');
+    g('Score').textContent=`${doneSet.size} / ${missions.length} missions`;
+    g('Missions').querySelectorAll('[data-tip]').forEach(b=>b.onclick=()=>{ const id=b.dataset.tip; tipOpen.has(id)?tipOpen.delete(id):tipOpen.add(id); renderMissions(); });
+    g('Missions').querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{ const m=MISSIONS.find(x=>x.id===b.dataset.hint); g('Ctx').value=m.hint.ctx; if(o.protection) g('Mode').value=m.hint.mode; g('Input').value=m.hint.x; updateLabCode(); g('Input').focus(); });
+  }
+  function updateLabCode(){ g('Code').textContent=codeFor(g('Ctx').value,getMode()); }
+  function renderDb(prevDb){
+    let html='';
+    ['PricingSet','Users'].forEach(name=>{
+      const t=labDb.tables[name];
+      if(!t){ html+=`<div class="dropped">✖ Table ${name} was DROPPED (destroyed)</div>`; return; }
+      const prevRows=prevDb&&prevDb.tables[name]?prevDb.tables[name].rows.length:null;
+      const lost=prevRows!==null&&prevRows>t.rows.length?` <span class="tag bad">${prevRows-t.rows.length} row(s) deleted</span>`:'';
+      html+=`<table class="dbt"><caption>${name}${name==='Users'?' <span class="tag neutral">never shown by the app</span>':''}${lost}</caption><tr>${t.cols.map(c=>`<th>${c.n}</th>`).join('')}</tr>`;
+      if(!t.rows.length) html+=`<tr><td colspan="${t.cols.length}" style="color:var(--bad)">(empty)</td></tr>`;
+      t.rows.forEach(r=>{ html+=`<tr class="${r.__changed?'new':''}">${t.cols.map(c=>`<td>${esc(r[c.n]===null?'NULL':r[c.n])}</td>`).join('')}</tr>`; });
+      html+='</table>';
+    });
+    g('Db').innerHTML=html;
+  }
+  function addActivity(items){
+    const ol=g('Act');
+    items.forEach(it=>{ const li=document.createElement('li'); li.className=it.type; li.textContent=it.text; ol.appendChild(li); });
+    ol.scrollTop=ol.scrollHeight;
+  }
+  async function labSend(){
+    if(labBusy) return;
+    const ctx=g('Ctx').value, mode=getMode(), input=g('Input').value, verbose=g('Verbose').checked;
+    const [pre,suf]=TPL[ctx];
+    const prevDb=cloneDb(labDb);
+    Object.values(labDb.tables).forEach(t=>t.rows.forEach(r=>delete r.__changed));
+    let status=200, body='', res=null, code=false, delay=0;
+    const vulnSql=pre+input+suf;
+    const wouldBeCode=regionIsCode(tokenize(vulnSql).toks,pre.length,pre.length+input.length);
+    const t0=30+Math.floor(Math.random()*15);
+    if(mode==='param'){
+      if(ctx==='search'){
+        g('Sql').innerHTML=renderSql("SELECT Id, Name FROM PricingSet WHERE Name LIKE @p").html+`\n<span class="tk-cmt">-- parameter sent separately, as a value:</span>\n<span class="tk-var">@p</span> <span class="tk-op">=</span> <span class="u">${esc(JSON.stringify('%'+input+'%'))}</span>`;
+        const t=labDb.tables.PricingSet;
+        if(!t){ status=500; body=verbose?JSON.stringify({error:"Invalid object name 'PricingSet'."},null,1):'{"error":"Internal Server Error"}'; addActivity([{type:'err',text:"ERROR: Invalid object name 'PricingSet'."}]); }
+        else { const re=likeRe('%'+input+'%'); const rows=t.rows.filter(r=>re.test(r.Name)); body=JSON.stringify(rows.map(r=>({Id:r.Id,Name:r.Name})),null,1); addActivity([{type:'read',text:`SELECT (parameterized) → ${rows.length} row(s) returned`}]); res={rows}; }
       } else {
-        const id=parseInt(input,10);
-        $('labSql').innerHTML=renderSql("SELECT Id, Name FROM PricingSet WHERE Id = @id").html+`\n<span class="tk-cmt">-- parameter sent separately, as an int:</span>\n<span class="tk-var">@id</span> <span class="tk-op">=</span> <span class="u">${id}</span>`;
-        const t=labDb.tables.PricingSet; const rows=t?t.rows.filter(r=>r.Id===id):[];
-        body=JSON.stringify(rows.map(r=>({Id:r.Id,Name:r.Name})),null,1); addActivity([{type:'read',text:`SELECT (parameterized) → ${rows.length} row(s) returned`}]); res={rows};
+        if(!/^\s*-?\d+\s*$/.test(input)){
+          status=400; body=JSON.stringify({title:'One or more validation errors occurred.',status:400,errors:{id:[`The value '${input}' is not valid.`]}},null,1);
+          g('Sql').innerHTML='<span class="tk-cmt">-- nothing was sent to the database:\n-- ASP.NET model binding rejected the request because "id" must be an int.</span>';
+          addActivity([{type:'read',text:'(no query: request rejected with 400 before reaching the database)'}]);
+        } else {
+          const id=parseInt(input,10);
+          g('Sql').innerHTML=renderSql("SELECT Id, Name FROM PricingSet WHERE Id = @id").html+`\n<span class="tk-cmt">-- parameter sent separately, as an int:</span>\n<span class="tk-var">@id</span> <span class="tk-op">=</span> <span class="u">${id}</span>`;
+          const t=labDb.tables.PricingSet; const rows=t?t.rows.filter(r=>r.Id===id):[];
+          body=JSON.stringify(rows.map(r=>({Id:r.Id,Name:r.Name})),null,1); addActivity([{type:'read',text:`SELECT (parameterized) → ${rows.length} row(s) returned`}]); res={rows};
+        }
+      }
+      g('Verdict').className='verdict ok';
+      g('Verdict').innerHTML= wouldBeCode? '🛡️ Your input stayed DATA. (Without parameterization this same input would have become SQL code.)' : '🛡️ Your input stayed DATA.';
+    } else {
+      const processed= mode==='escape'? input.replace(/'/g,"''") : input;
+      const sql=pre+processed+suf;
+      const r=renderSql(sql,pre.length,pre.length+processed.length);
+      code=r.code;
+      g('Sql').innerHTML=r.html;
+      g('Verdict').className='verdict '+(code?'bad':'ok');
+      g('Verdict').innerHTML= code? '⚠️ Your input became SQL CODE: the database is now running instructions you wrote.' : (mode==='escape'&&input.includes("'")? '🛡️ Your quotes were doubled (\'\'), so they stayed inside the text. Input stayed DATA.' : '✔ Your input stayed DATA (inside the quotes / a plain number).');
+      res=execScript(labDb,sql);
+      delay=res.delay;
+      addActivity(res.effects);
+      if(res.error){
+        status=500; addActivity([{type:'err',text:'ERROR: '+res.error}]);
+        body= verbose? JSON.stringify({error:res.error},null,1) : '{"error":"Internal Server Error"}';
+      } else {
+        const set=res.sets[0];
+        body= set? JSON.stringify(set.rows.map(rw=>Object.fromEntries(set.cols.map((c,i)=>[c||('column'+(i+1)),rw[i]]))),null,1) : '[]';
       }
     }
-    $('labVerdict').className='verdict ok';
-    $('labVerdict').innerHTML= wouldBeCode? '🛡️ Your input stayed DATA. (Without parameterization this same input would have become SQL code.)' : '🛡️ Your input stayed DATA.';
-  } else {
-    const processed= mode==='escape'? input.replace(/'/g,"''") : input;
-    const sql=pre+processed+suf;
-    const r=renderSql(sql,pre.length,pre.length+processed.length);
-    code=r.code;
-    $('labSql').innerHTML=r.html;
-    $('labVerdict').className='verdict '+(code?'bad':'ok');
-    $('labVerdict').innerHTML= code? '⚠️ Your input became SQL CODE: the database is now running instructions you wrote.' : (mode==='escape'&&input.includes("'")? '🛡️ Your quotes were doubled (\'\'), so they stayed inside the text. Input stayed DATA.' : '✔ Your input stayed DATA (inside the quotes / a plain number).');
-    res=execScript(labDb,sql);
-    delay=res.delay;
-    addActivity(res.effects);
-    if(res.error){
-      status=500; addActivity([{type:'err',text:'ERROR: '+res.error}]);
-      body= verbose? JSON.stringify({error:res.error},null,1) : '{"error":"Internal Server Error"}';
-    } else {
-      const set=res.sets[0];
-      body= set? JSON.stringify(set.rows.map(rw=>Object.fromEntries(set.cols.map((c,i)=>[c||('column'+(i+1)),rw[i]]))),null,1) : '[]';
+    if(delay>0){
+      labBusy=true; g('Send').disabled=true; g('Wait').style.display='flex';
+      const ms=Math.min(delay,8)*1000; const start=performance.now();
+      await new Promise(done=>{ const tick=()=>{ const el=performance.now()-start; g('WaitBar').style.width=Math.min(100,el/ms*100)+'%'; g('WaitTxt').textContent=`Waiting for the server… ${(el/1000).toFixed(1)} s`; if(el<ms) requestAnimationFrame(tick); else done(); }; tick(); });
+      g('Wait').style.display='none'; g('Send').disabled=false; labBusy=false;
     }
+    const timeMs=t0+delay*1000;
+    g('Status').innerHTML=` <span class="status s${status}">${status}</span> <span class="mini">· ${timeMs.toLocaleString()} ms</span>`;
+    g('Resp').textContent=body;
+    renderDb(prevDb);
+    // missions
+    const pricing=labDb.tables.PricingSet;
+    const ok=[];
+    if(mode!=='param'&&code&&/\bOR\b/i.test(input)&&!res.error&&res.sets[0]&&pricing&&pricing.rows.length>0&&res.sets[0].rows.length>=pricing.rows.length) ok.push('all');
+    if(status===500&&res&&res.error&&/syntax|Unclosed quotation/i.test(res.error)) ok.push('syntax');
+    if(status===500&&verbose&&/Microsoft SQL Server/.test(body)) ok.push('errleak');
+    if(status===200&&SECRETS.some(s=>body.includes(s))) ok.push('union');
+    if(res&&res.effects&&res.effects.some(e=>e.type==='write'&&e.n>0)) ok.push('damage');
+    if(delay>=3) ok.push('time');
+    if(mode==='param'&&wouldBeCode) ok.push('param');
+    if(ctx==='id'&&mode==='escape'&&code&&res&&!res.error&&res.sets[0]&&res.sets[0].rows.length>1) ok.push('escape');
+    let changed=false; ok.filter(id=>o.missions.includes(id)).forEach(id=>{ if(!doneSet.has(id)){doneSet.add(id); changed=true;} });
+    if(changed) renderMissions();
   }
-  if(delay>0){
-    labBusy=true; $('labSend').disabled=true; $('labWait').style.display='flex';
-    const ms=Math.min(delay,8)*1000; const start=performance.now();
-    await new Promise(done=>{ const tick=()=>{ const el=performance.now()-start; $('labWaitBar').style.width=Math.min(100,el/ms*100)+'%'; $('labWaitTxt').textContent=`Waiting for the server… ${(el/1000).toFixed(1)} s`; if(el<ms) requestAnimationFrame(tick); else done(); }; tick(); });
-    $('labWait').style.display='none'; $('labSend').disabled=false; labBusy=false;
-  }
-  const timeMs=t0+delay*1000;
-  $('labStatus').innerHTML=` <span class="status s${status}">${status}</span> <span class="mini">· ${timeMs.toLocaleString()} ms</span>`;
-  $('labResp').textContent=body;
-  renderDb(prevDb);
-  // missions
-  const pricing=labDb.tables.PricingSet;
-  const ok=[];
-  if(mode!=='param'&&code&&/\bOR\b/i.test(input)&&!res.error&&res.sets[0]&&pricing&&pricing.rows.length>0&&res.sets[0].rows.length>=pricing.rows.length) ok.push('all');
-  if(status===500&&res&&res.error&&/syntax|Unclosed quotation/i.test(res.error)) ok.push('syntax');
-  if(status===500&&verbose&&/Microsoft SQL Server/.test(body)) ok.push('errleak');
-  if(status===200&&SECRETS.some(s=>body.includes(s))) ok.push('union');
-  if(res&&res.effects&&res.effects.some(e=>e.type==='write'&&e.n>0)) ok.push('damage');
-  if(delay>=3) ok.push('time');
-  if(mode==='param'&&wouldBeCode) ok.push('param');
-  if(ctx==='id'&&mode==='escape'&&code&&res&&!res.error&&res.sets[0]&&res.sets[0].rows.length>1) ok.push('escape');
-  let changed=false; ok.forEach(id=>{ if(!doneSet.has(id)){doneSet.add(id); changed=true;} });
-  if(changed) renderMissions();
+  g('Send').onclick=labSend;
+  g('Input').addEventListener('keydown',e=>{ if(e.key==='Enter') labSend(); });
+  g('Ctx').onchange=updateLabCode;
+  if(o.protection) g('Mode').onchange=updateLabCode;
+  g('Reset').onclick=()=>{ labDb=cloneDb(LAB_SEED); renderDb(); addActivity([{type:'read',text:'— database restored from backup —'}]); };
+  updateLabCode(); renderDb(); renderMissions();
 }
-$('labSend').onclick=labSend;
-$('labInput').addEventListener('keydown',e=>{ if(e.key==='Enter') labSend(); });
-$('labCtx').onchange=$('labMode').onchange=updateLabCode;
-$('labReset').onclick=()=>{ labDb=cloneDb(LAB_SEED); renderDb(); addActivity([{type:'read',text:'— database restored from backup —'}]); };
-updateLabCode(); renderDb(); renderMissions();
+createLab('lab', {title:'🧪 SQL injection lab', missions:['all','syntax','errleak','union']});
+createLab('plab',{title:'🛡️ Protection lab', protection:true, missions:['param','escape']});
+createLab('alab',{title:'🧨 Advanced lab (optional)', protection:true, missions:['damage','time']});
 
 /* =====================================================================
    Search engine simulation + the two servers (Game 2)

@@ -11,8 +11,8 @@ The whole lesson is one HTML file with no dependencies. Open `index.html` in a b
 1. The case in plain words
 2. How an app talks to a database
 3. What SQL injection is
-4. **Game 1: Injection lab.** A mini SQL Server database you attack in 8 missions (dump rows, error-based version leak, UNION, stacked queries, time delay), then defend with parameterized queries. Each mission has a hint and a "Show me the answer" button.
-5. How protection works
+4. **Game 1: Injection lab.** A mini SQL Server database you attack in 4 missions: dump every row, break the query, leak the version through an error, read a hidden table with UNION. Each mission has a hint and a "Show me the answer" button.
+5. How protection works, with a **protection lab**: replay the attacks against parameterized queries and see why escaping quotes is a weak fix
 6. How a scanner finds SQLi (boolean, error, UNION, stacked, time-based)
 7. Boolean-blind detection in depth
 8. What the scanner did in this case
@@ -21,7 +21,8 @@ The whole lesson is one HTML file with no dependencies. Open `index.html` in a b
 11. Why the scanner was fooled
 12. A reusable checklist for triaging SQLi findings
 13. Quiz
-14. Glossary
+14. **Bonus: advanced lab (optional).** Stacked queries that change the database, and a time-based blind attack
+15. Glossary
 
 ## Note
 
