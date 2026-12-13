@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL injection lesson: the boolean-blind false positive</title>
+<meta name="claude:search" content="A step-by-step SQL injection lesson built around a scanner finding that turned out to be a false positive. Readers play with a mini SQL database injection lab, a detective game comparing a real SQL server with a fuzzy search engine, and a scanner simulator, then take a quiz. Sidebar navigation, code-highlighted queries, interactive tutorial for AppSec and DAST support engineers.">
+
+<style>
+:root{
+  --bg:#f6f5f1; --paper:#ffffff; --ink:#1f2328; --muted:#5f6670; --line:#e3e1da;
+  --accent:#3451c7; --accent-soft:#e8ecfb; --ok:#237a3b; --ok-soft:#e5f4e8;
+  --bad:#c42b5a; --bad-soft:#fbe7ee; --warn:#b35c00; --warn-soft:#fdf1e2;
+  --code-bg:#f2f1ec; --mono: ui-monospace, "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+code,kbd,pre{font-family:var(--mono);font-size:.88em}
+code{background:var(--code-bg);padding:.08em .35em;border-radius:4px}
+pre{background:var(--code-bg);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.5;margin:14px 0}
+pre code{background:none;padding:0}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .5em}
+h1{font-size:2.1rem;margin-top:.2em}
+h2{font-size:1.6rem}
+h3{font-size:1.2rem}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:.93rem;background:var(--paper)}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#efede6;font-weight:600}
+.layout{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+nav.side{position:sticky;top:0;height:100vh;overflow-y:auto;padding:22px 16px;border-right:1px solid var(--line);background:#fbfaf7;font-size:.9rem}
+nav.side .brand{font-weight:700;margin-bottom:4px}
+nav.side .sub{color:var(--muted);font-size:.8rem;margin-bottom:16px}
+nav.side ol{list-style:none;margin:0;padding:0;counter-reset:s}
+nav.side li a{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-radius:6px;text-decoration:none;color:var(--ink)}
+nav.side li a:hover{background:#efede6}
+nav.side li a .n{flex:0 0 22px;height:22px;border-radius:50%;background:#e6e4dc;font-size:.75rem;display:grid;place-items:center;font-weight:600}
+nav.side li a.active{background:var(--accent-soft)}
+nav.side li a.active .n{background:var(--accent);color:#fff}
+nav.side li a.seen .n{background:#cdd6f6}
+nav.side li a.gl{font-weight:600}
+.progress{height:4px;background:#e6e4dc;border-radius:3px;margin:6px 0 16px;overflow:hidden}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .2s}
+main{padding:28px 48px 120px;max-width:1180px}
+.prose{max-width:800px}
+section.step{padding-top:24px;border-top:1px solid var(--line);margin-top:40px}
+section.step:first-of-type{border-top:none;margin-top:0}
+.kicker{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;color:var(--accent)}
+.kicker.game{color:var(--bad)}
+section.step > h2{margin-top:.2em}
+.hero{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:28px 32px;margin-bottom:10px}
+.hero p.lead{font-size:1.1rem;color:var(--muted);margin:.2em 0 1em}
+.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px}
+.goals div{background:var(--bg);border-radius:10px;padding:10px 14px;font-size:.92rem}
+.callout{border-left:4px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0}
+.callout.plain{border-color:#7a6ff0;background:#efedfd}
+.callout.case{border-color:var(--warn);background:var(--warn-soft)}
+.callout.key{border-color:var(--bad);background:var(--bad-soft)}
+.callout.ok{border-color:var(--ok);background:var(--ok-soft)}
+.callout > b:first-child{display:block;margin-bottom:2px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:1000px){.grid2,.grid3{grid-template-columns:1fr}.layout{grid-template-columns:1fr}nav.side{position:relative;height:auto}main{padding:20px}}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin:16px 0}
+.flow .box{flex:1 1 140px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.88rem}
+.flow .box b{display:block}
+.flow .arrow{align-self:center;color:var(--muted);font-size:1.3rem}
+.tag{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:20px;letter-spacing:.03em}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.neutral{background:#ecebe5;color:var(--muted)}
+details{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}
+details summary{cursor:pointer;font-weight:600}
+/* SQL highlighting */
+.sql{font-family:var(--mono);font-size:.9rem;background:#1e2230;color:#e6e6e6;padding:12px 14px;border-radius:8px;white-space:pre-wrap;word-break:break-word;line-height:1.6}
+.sql .tk-kw{color:#8fb3ff;font-weight:600}
+.sql .tk-str{color:#a6e3a1}
+.sql .tk-num{color:#f9c97c}
+.sql .tk-cmt{color:#7f8596;font-style:italic}
+.sql .tk-id{color:#e6e6e6}
+.sql .tk-var{color:#f5a3d0}
+.sql .tk-op{color:#cdd0da}
+.sql .tk-bad{color:#ff6b8b;text-decoration:wavy underline}
+.sql .u{background:rgba(255,214,102,.18);border-bottom:2px solid #ffd666}
+.sql .u.code{background:rgba(255,92,138,.25);border-bottom:2px solid #ff5c8a}
+.legend{font-size:.8rem;color:var(--muted);margin-top:6px}
+.legend span{display:inline-block;margin-right:12px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+/* games */
+.game{background:var(--paper);border:2px solid #1e2230;border-radius:16px;padding:20px 22px;margin:20px 0;box-shadow:0 6px 24px rgba(30,34,48,.08)}
+.game h3{margin-top:0}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.controls label{font-size:.85rem;color:var(--muted)}
+select,input[type=text]{font:inherit;font-size:.92rem;padding:7px 10px;border:1px solid #c9c6bb;border-radius:8px;background:#fff}
+input[type=text].payload{font-family:var(--mono);flex:1 1 380px;min-width:240px}
+button{font:inherit;font-size:.88rem;padding:7px 14px;border-radius:8px;border:1px solid #c9c6bb;background:#fff;cursor:pointer}
+button:hover{background:#f1f0ea}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover{background:#2a43ab}
+button.danger{border-color:var(--bad);color:var(--bad)}
+button.chip{font-family:var(--mono);font-size:.78rem;padding:4px 9px;border-radius:20px;background:#f4f3ee}
+button:disabled{opacity:.5;cursor:default}
+.panel{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fcfbf8}
+.panel h4{margin:0 0 8px;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.serverCode{font-family:var(--mono);font-size:.82rem;white-space:pre-wrap;background:var(--code-bg);padding:10px;border-radius:6px;margin:0}
+.verdict{margin-top:8px;padding:8px 12px;border-radius:8px;font-weight:600;font-size:.9rem}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.neutral{background:#ecebe5;color:var(--muted)}
+.resp{font-family:var(--mono);font-size:.8rem;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;background:#1e2230;color:#dfe3ee;padding:10px;border-radius:6px;margin:0}
+.status{font-family:var(--mono);font-weight:700}
+.s200{color:var(--ok)} .s500{color:var(--bad)} .s400{color:var(--warn)}
+.dbt{font-size:.8rem;margin:4px 0 10px}
+.dbt th,.dbt td{padding:3px 7px}
+.dbt caption{text-align:left;font-weight:700;font-size:.82rem;padding:2px 0}
+.dbt tr.new td{background:#fff4c2}
+.dropped{color:var(--bad);font-weight:700;font-size:.85rem;margin:4px 0 10px}
+.activity{font-family:var(--mono);font-size:.78rem;max-height:160px;overflow:auto;margin:0;padding-left:18px}
+.activity li.write{color:var(--bad)} .activity li.time{color:var(--warn)} .activity li.err{color:var(--bad)}
+.missions{list-style:none;padding:0;margin:0}
+.missions li{border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:7px 0;background:#fff}
+.missions li.done{background:var(--ok-soft);border-color:#b5dcbf}
+.missions .mtitle{font-weight:600;display:flex;gap:8px;align-items:center}
+.missions .check{width:20px;height:20px;border-radius:50%;border:2px solid #c9c6bb;display:inline-grid;place-items:center;font-size:.75rem;flex:0 0 20px}
+.missions li.done .check{background:var(--ok);border-color:var(--ok);color:#fff}
+.missions .mbody{font-size:.86rem;color:var(--muted);margin:3px 0 0 28px}
+.missions .explain{display:none;font-size:.86rem;margin:6px 0 0 28px;color:var(--ink)}
+.missions li.done .explain{display:block}
+.missions .mactions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;margin:7px 0 0 28px}
+.missions .tip{display:none;font-size:.86rem;margin:7px 0 0 28px;padding:8px 10px;border-left:3px solid #e0b100;background:#fff8dc;border-radius:6px;color:var(--ink)}
+.missions li.tipopen .tip{display:block}
+.score{font-weight:700}
+.wait{display:none;align-items:center;gap:10px;font-size:.88rem;color:var(--warn);margin:6px 0}
+.wait .bar{flex:1;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+.wait .bar div{height:100%;width:0;background:var(--warn)}
+.hash{display:inline-block;font-family:var(--mono);font-size:.75rem;padding:1px 7px;border-radius:5px;color:#fff;font-weight:600}
+.loglist{width:100%;font-size:.82rem}
+.loglist td{font-family:var(--mono);font-size:.78rem}
+.loglist tr{cursor:pointer}
+.loglist tr:hover td{background:#f6f5ef}
+.loglist tr.sel td{background:#e8ecfb}
+.names{font-family:var(--mono);font-size:.76rem;margin:0;padding-left:20px}
+.names li.only{background:#fff1b8}
+.tokens span{display:inline-block;font-family:var(--mono);font-size:.82rem;background:#e8ecfb;color:#23378f;border-radius:5px;padding:1px 7px;margin:2px}
+.tokens span.drop{background:#eee;color:#999;text-decoration:line-through}
+.simlog{font-family:var(--mono);font-size:.78rem;background:#1e2230;color:#dfe3ee;border-radius:8px;padding:10px 12px;max-height:340px;overflow:auto;white-space:pre-wrap;margin:8px 0 0}
+.simlog .g{color:#8be29a} .simlog .r{color:#ff8fab} .simlog .y{color:#ffd27a} .simlog .d{color:#8a90a2}
+.quiz .q{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:12px 0}
+.quiz .opts{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.quiz .opts button{text-align:left}
+.quiz .opts button.right{background:var(--ok-soft);border-color:var(--ok)}
+.quiz .opts button.wrong{background:var(--bad-soft);border-color:var(--bad)}
+.quiz .fb{display:none;margin-top:8px;font-size:.9rem}
+.checklist li{margin:6px 0}
+.mini{font-size:.85rem;color:var(--muted)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.three .r{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.86rem}
+.three .r h5{margin:0 0 6px;font-size:.85rem}
+.three ul{margin:0;padding-left:18px;font-family:var(--mono);font-size:.78rem}
+@media (max-width:800px){.three{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="side">
+  <div class="brand">SQLi, step by step</div>
+  <div class="sub">Built on a real customer false positive (Dec 2026)</div>
+  <div class="progress"><div id="prog"></div></div>
+  <ol id="toc">
+    <li><a href="#s1"><span class="n">1</span>The case in plain words</a></li>
+    <li><a href="#s2"><span class="n">2</span>How an app talks to a database</a></li>
+    <li><a href="#s3"><span class="n">3</span>What SQL injection is</a></li>
+    <li><a href="#s4" class="gl"><span class="n">4</span>Game 1: Injection lab</a></li>
+    <li><a href="#s5"><span class="n">5</span>How protection works</a></li>
+    <li><a href="#s6"><span class="n">6</span>How a scanner finds SQLi</a></li>
+    <li><a href="#s7"><span class="n">7</span>Boolean-blind in depth</a></li>
+    <li><a href="#s8"><span class="n">8</span>What the scanner did here</a></li>
+    <li><a href="#s9"><span class="n">9</span>The evidence</a></li>
+    <li><a href="#s10" class="gl"><span class="n">10</span>Game 2: Detective + scanner</a></li>
+    <li><a href="#s11"><span class="n">11</span>Why the scanner was fooled</a></li>
+    <li><a href="#s12"><span class="n">12</span>Your reusable checklist</a></li>
+    <li><a href="#s13"><span class="n">13</span>Quiz</a></li>
+    <li><a href="#s14"><span class="n">14</span>Glossary</a></li>
+  </ol>
+</nav>
+
+<main>
+<div class="hero prose" style="max-width:none">
+  <div class="kicker">Lesson</div>
+  <h1>SQL injection: from zero to a real false positive</h1>
+  <p class="lead">A step-by-step lesson built on one real finding: Bright reported a <b>Critical SQL injection</b> on a customer's search-suggestion endpoint, and it turned out to be a <b>false positive</b>. We go from "what is a database query" to "how to prove the scanner wrong", with two hands-on games at the key points.</p>
+  <div class="goals">
+    <div><b>1.</b> Explain how SQL injection works and why it is dangerous</div>
+    <div><b>2.</b> Know how a scanner detects it, and what each technique looks like</div>
+    <div><b>3.</b> Understand why a search engine fools boolean-blind detection</div>
+    <div><b>4.</b> Prove or disprove a SQLi finding from evidence</div>
+  </div>
+  <p class="mini" style="margin-top:14px">Source: a real support investigation (scanner engine logs and API data), anonymized: names and identifiers are changed. The two games run entirely in this page: the "database" and the "search engine" are small simulations written in JavaScript, not the customer's systems.</p>
+</div>
+
+<!-- ============================ STEP 1 ============================ -->
+<section class="step prose" id="s1">
+  <div class="kicker">Step 1</div>
+  <h2>The case in plain words</h2>
+  <p>The customer's admin portal has a type-ahead box. You start typing the name of a "network pricing set", and the box suggests up to 10 matching names. Behind the box is this API call:</p>
+<pre><code>POST /api/NetworkPricingSet/name/es/suggestion
+Content-Type: application/json
+
+{"SearchValue":"aa107068"}</code></pre>
+  <p>The answer is a JSON list of up to 10 objects like <code>{"NetworkPricingSetId":92,"NetworkPricingSetName":"DRX_FARM_ AND_ FIELD"}</code>.</p>
+  <p>Bright's scanner sent many modified versions of <code>SearchValue</code> and finally reported this:</p>
+  <table>
+    <tr><th>Field</th><th>Value</th><th>What it means</th></tr>
+    <tr><td>Finding</td><td>SQL Injection, <b>Critical</b></td><td>The scanner believes it can make the database run its own commands.</td></tr>
+    <tr><td>CWE-89</td><td>"Improper Neutralization of Special Elements used in an SQL Command"</td><td>The official name of the weakness class: user text ends up inside a SQL command.</td></tr>
+    <tr><td>Technique</td><td>Boolean-based blind, WHERE clause</td><td>Detected by comparing "true" and "false" answers, not by seeing an error or stolen data. (Explained in step 7.)</td></tr>
+    <tr><td>Database type</td><td>"Unable to identify"</td><td>The scanner never managed to tell which database it was.</td></tr>
+    <tr><td>Banner</td><td>"Unable to get the banner"</td><td>It could not read even the database version, which real SQLi usually allows.</td></tr>
+    <tr><td>Attack shown</td><td><code>{"SearchValue":"aa107068'AND 6132=6132-- MeByKkd5"}</code></td><td>The payload the finding uses as proof.</td></tr>
+    <tr><td>Response shown</td><td>HTTP 200, 765 bytes, 10 names</td><td>The server answered normally with results.</td></tr>
+  </table>
+  <p>At first sight this looks convincing: a quote and a SQL condition went in, and data came back. But "data came back" is what this endpoint does for <i>any</i> input. The real question is:</p>
+  <div class="callout key"><b>The question this lesson answers</b>Did the text <code>'AND 6132=6132-- MeByKkd5</code> actually <i>run</i> as a command inside a database, or was it just treated as ordinary words to search for?</div>
+  <p>Spoiler: it was treated as words. The endpoint is a <b>fuzzy full-text search</b> (almost certainly Elasticsearch, hence <code>/es/</code> in the path), not a SQL query. To see <i>why</i> the scanner got it wrong, we first need to understand what real SQL injection looks like. That's steps 2 to 7.</p>
+</section>
+
+<!-- ============================ STEP 2 ============================ -->
+<section class="step prose" id="s2">
+  <div class="kicker">Step 2</div>
+  <h2>How a web app talks to a database</h2>
+  <p>When you type into the suggestion box, a chain of things happens. SQL injection happens in the middle of this chain, so it helps to see each link:</p>
+  <div class="flow">
+    <div class="box"><b>1. Browser</b>You type <code>drx</code>. The page sends <code>{"SearchValue":"drx"}</code>.</div><div class="arrow">→</div>
+    <div class="box"><b>2. API code (C#)</b>Reads <code>SearchValue</code> and <b>builds a query</b> for the database.</div><div class="arrow">→</div>
+    <div class="box"><b>3. Database</b>Runs the query and finds matching rows.</div><div class="arrow">→</div>
+    <div class="box"><b>4. API code</b>Turns the rows into JSON.</div><div class="arrow">→</div>
+    <div class="box"><b>5. Browser</b>Shows the suggestions.</div>
+  </div>
+  <p>Step 2 is where the danger lives: the API code takes text that a user typed and uses it to build an instruction for the database.</p>
+
+  <h3>A five-minute SQL crash course</h3>
+  <p>SQL is the language relational databases (SQL Server, MySQL, PostgreSQL, Oracle, SQLite) understand. Data lives in <b>tables</b>, like spreadsheets. Imagine a table <code>PricingSet</code>:</p>
+  <table style="max-width:420px">
+    <tr><th>Id</th><th>Name</th></tr>
+    <tr><td>1</td><td>DRX_FARM_ AND_ FIELD</td></tr>
+    <tr><td>2</td><td>DRX_PINE_OF_ HIGHLAND</td></tr>
+    <tr><td>3</td><td>CORNERMART_SELECT</td></tr>
+    <tr><td>4</td><td>MEGAVALU</td></tr>
+  </table>
+  <p>A query to find names containing "drx":</p>
+  <div class="sql" data-sql="SELECT Id, Name FROM PricingSet WHERE Name LIKE '%drx%'"></div>
+  <table>
+    <tr><th>Piece</th><th>What it does</th></tr>
+    <tr><td><code>SELECT Id, Name</code></td><td>Which columns to return.</td></tr>
+    <tr><td><code>FROM PricingSet</code></td><td>Which table to read.</td></tr>
+    <tr><td><code>WHERE …</code></td><td>A filter. The database checks the condition <b>for every row</b> and keeps the row only if the condition is <b>TRUE</b>.</td></tr>
+    <tr><td><code>Name LIKE '%drx%'</code></td><td>Pattern match. <code>%</code> means "any characters here", so <code>%drx%</code> means "contains drx anywhere". (Case-insensitive in SQL Server by default.)</td></tr>
+    <tr><td><code>'…'</code> quotes</td><td>Mark where a piece of <b>text (data)</b> begins and ends. Everything between the quotes is data; everything outside is <b>SQL code</b>. Remember this, it's the heart of injection.</td></tr>
+    <tr><td><code>AND</code>, <code>OR</code></td><td>Combine conditions.</td></tr>
+    <tr><td><code>-- </code></td><td>Starts a <b>comment</b>. The database ignores everything after it on that line. (MySQL also accepts <code>#</code>.)</td></tr>
+  </table>
+
+  <h3>The logic rules you'll need</h3>
+  <p>Conditions are either TRUE or FALSE. Two tiny rules explain most SQLi payloads:</p>
+  <div class="grid2">
+    <div class="card"><b><code>X AND 1=2</code> is always FALSE</b><br>Because <code>1=2</code> is false, and "anything AND false" is false. Adding it to a WHERE clause removes <b>every</b> row.<br><br><b><code>X AND 1=1</code> is the same as <code>X</code></b><br>Because <code>1=1</code> is true, it changes nothing.</div>
+    <div class="card"><b><code>X OR 1=1</code> is always TRUE</b><br>"Anything OR true" is true. Adding it to a WHERE clause keeps <b>every</b> row, even ones the user should never see.<br><br><b><code>X OR 1=2</code> is the same as <code>X</code></b><br>Because <code>1=2</code> is false, it changes nothing.</div>
+  </div>
+  <div class="callout plain"><b>In plain words</b>If an attacker can add <code>AND something</code> to your WHERE clause, they can switch the results on and off. That on/off switch is exactly what "boolean-based" detection looks for later.</div>
+</section>
+
+<!-- ============================ STEP 3 ============================ -->
+<section class="step prose" id="s3">
+  <div class="kicker">Step 3</div>
+  <h2>What SQL injection is</h2>
+  <p>Here is the classic mistake. The developer builds the query by <b>gluing</b> the user's text into a string:</p>
+<pre><code>// vulnerable C#
+var sql = "SELECT Id, Name FROM PricingSet WHERE Name LIKE '%" + searchValue + "%'";
+var rows = db.Query(sql);</code></pre>
+  <p>The database receives one long piece of text. It has <b>no way to know</b> which characters the developer wrote and which ones the user typed. It just reads the whole thing as SQL.</p>
+  <div class="callout plain"><b>An analogy</b>A waiter writes your order on a ticket, and the kitchen does <i>exactly</i> what the ticket says. You say your name is "Bob. Also, give table 5 free dessert". If the waiter copies it word for word onto the ticket, the kitchen can't tell where your name ends and an instruction begins. SQL injection is that, with a database instead of a kitchen.</div>
+
+  <h3>Walk-through: three inputs, three results</h3>
+  <p>The <span style="background:#fff3c4;border-bottom:2px solid #e0b100">yellow underline</span> marks the characters the user typed. Watch whether they stay inside the quotes (data) or escape (code, <span style="background:#ffd3df;border-bottom:2px solid #ff5c8a">pink</span>).</p>
+
+  <h4>Input A: <code>drx</code> (normal)</h4>
+  <div class="sql" data-tpl="SELECT Id, Name FROM PricingSet WHERE Name LIKE '%{x}%'" data-x="drx"></div>
+  <p>The input sits safely between the quotes. The database searches for "contains drx". This is the intended behaviour.</p>
+
+  <h4>Input B: <code>drx' OR 1=1-- </code> (attack)</h4>
+  <div class="sql" data-tpl="SELECT Id, Name FROM PricingSet WHERE Name LIKE '%{x}%'" data-x="drx' OR 1=1-- "></div>
+  <p>Read it piece by piece, the way the database does:</p>
+  <ol>
+    <li><code>'%drx'</code>: the user's <code>'</code> <b>closes the text early</b>. The data part is now just <code>%drx</code> ("ends with drx").</li>
+    <li><code>OR 1=1</code>: this is now <b>outside</b> the quotes, so it's SQL code. The condition becomes "ends with drx, OR one equals one", which is TRUE for every row.</li>
+    <li><code>-- %'</code>: the user's <code>--</code> turns the leftover <code>%'</code> (which the developer's code appends) into a comment, so it can't cause a syntax error.</li>
+  </ol>
+  <p>Result: the database returns <b>every row in the table</b>. With other payloads the attacker can read other tables, change data, or delete it. You'll try all of these in Game 1.</p>
+
+  <h4>Input C: <code>drx'</code> (a single stray quote)</h4>
+  <div class="sql" data-tpl="SELECT Id, Name FROM PricingSet WHERE Name LIKE '%{x}%'" data-x="drx'"></div>
+  <p>Now the quotes don't pair up: <code>'%drx'</code> closes, then <code>%'</code> opens a new text that never ends. The database can't parse this and raises a <b>syntax error</b>; the app usually answers <b>HTTP 500</b>. This is why scanners start by sending unbalanced quotes: on a vulnerable app it breaks things, on a safe app nothing happens.</p>
+
+  <div class="callout case"><b>A subtle point the case note simplifies</b>The note's example says <code>x' OR '1'='1</code> "becomes code". It does, but in a <code>LIKE '%…%'</code> query the result is <code>… LIKE '%x' OR '1'='1%'</code>. The last comparison is <code>'1'</code> versus <code>'1%'</code>, which is <b>false</b>, so it does <i>not</i> return everything. The SQL is valid, it just doesn't do what you'd expect. This is why real payloads end with a comment (<code>-- </code>) or add their own <code>%'</code>: they have to fit the exact spot where the input lands.</div>
+
+  <h3>Injection context: fitting the exact spot</h3>
+  <p>"Context" means: what surrounds the input in the developer's query? The attacker has to close whatever is open (a quote, a parenthesis, a <code>%</code>) before adding code. Because a scanner can't see the code, it tries <b>every common context</b>. That's why the logs show so many variants (<code>'</code>, <code>%'</code>, <code>')</code>, <code>"</code>, <code>))</code>…).</p>
+  <table>
+    <tr><th>Query in the code</th><th>To break out, start with</th><th>Example payload</th><th>Why</th></tr>
+    <tr><td><code>WHERE Id = 5</code> (a number)</td><td>nothing</td><td><code>5 AND 1=1</code></td><td>No quotes to close; anything after the number is already code.</td></tr>
+    <tr><td><code>WHERE Name = 'x'</code></td><td><code>'</code></td><td><code>x' AND '1'='1</code></td><td>Close the quote; the payload's own last quote pairs with the developer's closing quote.</td></tr>
+    <tr><td><code>WHERE Name LIKE '%x%'</code></td><td><code>%'</code></td><td><code>x%' AND 1=1-- -</code></td><td>Keep the <code>%</code> so the search still means "contains x", then close the quote.</td></tr>
+    <tr><td><code>WHERE (Name = 'x')</code></td><td><code>')</code></td><td><code>x') AND ('1'='1</code></td><td>Close the quote and the parenthesis.</td></tr>
+  </table>
+
+  <h3>The comment and the random tag (the key to this case)</h3>
+  <p>The finding's payload ends with <code>-- MeByKkd5</code>. The <code>-- </code> starts a comment, and <code>MeByKkd5</code> is a random tag the scanner adds after it. A real SQL database <b>completely ignores</b> everything after <code>--</code>, so for a real database these two payloads are 100% identical:</p>
+  <div class="sql" data-sql="... WHERE Name LIKE '%aa107068' AND (0=1)-- fblv%'"></div>
+  <div class="sql" style="margin-top:6px" data-sql="... WHERE Name LIKE '%aa107068' AND (0=1)-- kqte%'"></div>
+  <div class="callout key"><b>Remember this</b>For a real SQL database, changing the text after <code>--</code> can never change the answer. If changing it <i>does</i> change the answer, the input is not being run as SQL. That single fact proves this case is a false positive (step 9).</div>
+</section>
+
+<!-- ============================ STEP 4: GAME 1 ============================ -->
+<section class="step" id="s4">
+  <div class="prose">
+  <div class="kicker game">Step 4 · Game 1</div>
+  <h2>The injection lab: break it, then fix it</h2>
+  <p>This is a working mini-database (SQL Server dialect, simplified) behind a tiny API. It has two tables: <code>PricingSet</code>, which the app is meant to show, and <code>Users</code>, which the app <b>never</b> shows. Your job is to complete the missions using only the input box, exactly as an attacker would. Then switch on the protections and see your attacks fail.</p>
+  <p class="mini">How to read the screen: <b>Server code</b> shows how the API builds the query. <b>SQL the database receives</b> shows the final query with your input underlined (yellow = stayed data, pink = became code). <b>Database</b> shows the real table contents, so you can see damage happen. Stuck? Each mission has a <b>Hint</b> button that shows which syntax to use, and a <b>Show me the answer</b> button that fills in a working payload.</p>
+  </div>
+
+  <div class="game" id="lab">
+    <h3>🧪 SQL injection lab <span class="score" id="labScore" style="float:right;font-size:.9rem;color:var(--muted)">0 / 8 missions</span></h3>
+    <div class="controls">
+      <label>Endpoint
+        <select id="labCtx">
+          <option value="search">Search by name: LIKE '%…%'</option>
+          <option value="id">Get by Id: WHERE Id = …</option>
+        </select></label>
+      <label>Protection
+        <select id="labMode">
+          <option value="none">None: string concatenation</option>
+          <option value="escape">Escape quotes (' → '')</option>
+          <option value="param">Parameterized query</option>
+        </select></label>
+      <label><input type="checkbox" id="labVerbose" checked> Show detailed DB errors in responses</label>
+    </div>
+    <div class="controls">
+      <input type="text" class="payload" id="labInput" value="drx" spellcheck="false" autocomplete="off">
+      <button class="primary" id="labSend">Send request</button>
+      <button class="danger" id="labReset">Reset database</button>
+    </div>
+    <div class="wait" id="labWait"><span id="labWaitTxt">Waiting for the server…</span><div class="bar"><div id="labWaitBar"></div></div></div>
+
+    <div class="grid2" style="margin-top:8px">
+      <div>
+        <div class="panel"><h4>Server code</h4><pre class="serverCode" id="labCode"></pre></div>
+        <div class="panel" style="margin-top:10px"><h4>SQL the database receives</h4><div class="sql" id="labSql"></div>
+          <div class="legend"><span><i class="sw" style="background:#ffd666"></i>your input, still data</span><span><i class="sw" style="background:#ff5c8a"></i>your input, now SQL code</span><span><i class="sw" style="background:#7f8596"></i>comment (ignored)</span></div>
+          <div class="verdict neutral" id="labVerdict">Send a request to see what happens.</div>
+        </div>
+        <div class="panel" style="margin-top:10px"><h4>HTTP response <span id="labStatus"></span></h4><pre class="resp" id="labResp">(nothing sent yet)</pre></div>
+      </div>
+      <div>
+        <div class="panel"><h4>Database (what is really stored)</h4><div id="labDb"></div></div>
+        <div class="panel" style="margin-top:10px"><h4>Database activity</h4><ol class="activity" id="labAct"></ol></div>
+      </div>
+    </div>
+
+    <h4 style="margin:18px 0 6px">Missions</h4>
+    <ul class="missions" id="labMissions"></ul>
+  </div>
+
+  <div class="prose">
+    <div class="callout plain"><b>What the lab shows, in one sentence</b>Every attack works only because the input crosses from "data" into "code". The moment the query and the data travel separately (parameterized mode), the same text is just a strange search term.</div>
+    <p class="mini">Simplifications: one dialect (SQL Server-like), a subset of SQL, and UNION type rules are relaxed. Real SQL Server is stricter, but the behaviour you see is the same in spirit.</p>
+  </div>
+</section>
+
+<!-- ============================ STEP 5 ============================ -->
+<section class="step prose" id="s5">
+  <div class="kicker">Step 5</div>
+  <h2>How protection works (and why some fixes are weak)</h2>
+
+  <h3>The real fix: parameterized queries</h3>
+<pre><code>// safe C#
+cmd.CommandText = "SELECT Id, Name FROM PricingSet WHERE Name LIKE @p";
+cmd.Parameters.AddWithValue("@p", "%" + searchValue + "%");</code></pre>
+  <p>The SQL text is <b>fixed</b> and contains a placeholder <code>@p</code>. The user's value travels to the database <b>separately</b>. The database first understands the query's structure ("filter rows where Name matches some pattern"), and only then plugs the value in. Whatever the value contains, quotes, <code>OR 1=1</code>, <code>DROP TABLE</code>, it can only ever be a value. It never gets read as SQL.</p>
+  <div class="callout plain"><b>Analogy</b>Instead of a free-text ticket, the kitchen gets a printed form with a box labelled "Customer name". Whatever you write in that box, the kitchen treats it as a name. It never follows instructions written inside the box.</div>
+  <p>Modern frameworks do this for you: Entity Framework / LINQ in .NET, ORMs in other languages, and search clients (an Elasticsearch client builds a JSON query object where the input is just a value).</p>
+
+  <h3>The weak fix: escaping quotes</h3>
+  <p>"Escaping" means replacing each <code>'</code> with <code>''</code> (in SQL, two quotes inside a text mean "a literal quote character"). It does stop the attacker closing the text in a <b>string</b> context. But:</p>
+  <ul>
+    <li><b>Number contexts have no quotes.</b> <code>WHERE Id = </code> + <code>0 OR 1=1</code> needs no quote at all. Escaping does nothing. (Mission 8 in the lab.)</li>
+    <li>It's easy to forget one place, or to escape in one layer and decode in another.</li>
+    <li>Character-set tricks and "second-order" injection (data stored safely, later reused unsafely) have broken escaping in real systems.</li>
+  </ul>
+  <p>Escaping tries to clean the data so it's safe to mix with code. Parameterization never mixes them in the first place, which is why it's the recommended fix.</p>
+
+  <h3>Typed input: the 142,000 HTTP 400s in this scan</h3>
+  <p>The customer's API is ASP.NET Core. Its <b>model binding</b> converts JSON into typed C# objects. If a field is declared as a number and the scanner sends <code>5 OR 1=1</code>, the framework rejects the request with <code>400 "One or more validation errors occurred."</code> <b>before</b> any application code runs. The Dec 12 scan got 142,321 such 400s out of 764k requests (~19%). They are not a problem; they are a sign of strict, typed data handling. Try it: lab, "Get by Id" endpoint, parameterized mode, input <code>0 OR 1=1</code>.</p>
+
+  <h3>Defence in depth (helps, but does not fix)</h3>
+  <ul>
+    <li><b>Least privilege:</b> if the app's database user can't drop tables, <code>DROP TABLE</code> fails even when injection exists.</li>
+    <li><b>Hiding error messages:</b> stops error-based leaks, but the injection is still there. Attackers switch to "blind" techniques, which is exactly what boolean-blind and time-based detection are for.</li>
+    <li><b>WAF:</b> blocks known payload patterns; attackers vary payloads to get around it.</li>
+  </ul>
+</section>
+
+<!-- ============================ STEP 6 ============================ -->
+<section class="step prose" id="s6">
+  <div class="kicker">Step 6</div>
+  <h2>How a scanner finds SQL injection</h2>
+  <p>A DAST scanner like Bright works from the outside. It <b>can't see the code or the database</b>; it only sees requests it sends and responses it gets back. So it has to <b>infer</b> injection from behaviour: "when I send X, does the server react the way a vulnerable server would?"</p>
+  <p>Bright's SQL test is called <code>sqli</code>. Its detection core, <code>sqlmap-cr</code>, reimplements the logic of <b>sqlmap</b>, the best-known open-source SQLi tool. sqlmap names its techniques with letters: B, E, U, S, T.</p>
+  <table>
+    <tr><th>Technique</th><th>What the scanner sends</th><th>What a vulnerable app shows</th><th>In plain words</th></tr>
+    <tr><td><b>B</b>oolean-based blind</td><td>A TRUE condition (<code>AND 1=1</code>) and a FALSE one (<code>AND 1=2</code>)</td><td>TRUE looks like the normal page; FALSE looks different (fewer or no rows)</td><td>"I ask the database yes/no questions and watch the page change."</td></tr>
+    <tr><td><b>E</b>rror-based</td><td>Something that makes the DB raise an error containing data, e.g. <code>CONVERT(int, @@version)</code></td><td>An error message with the DB version or data in it, or a 500</td><td>"I make the database complain, and the complaint leaks secrets."</td></tr>
+    <tr><td><b>U</b>NION query</td><td><code>' UNION SELECT …</code></td><td>Extra rows in the output with the attacker's chosen data</td><td>"I glue my own query's results onto the real ones."</td></tr>
+    <tr><td><b>S</b>tacked queries</td><td><code>'; another statement</code></td><td>Side effects, often measured with a delay</td><td>"I end the query and start a new one of my own."</td></tr>
+    <tr><td><b>T</b>ime-based blind</td><td><code>WAITFOR DELAY '0:0:5'</code>, <code>SLEEP(5)</code>, <code>pg_sleep(5)</code></td><td>The response is late by exactly the requested time</td><td>"If the page takes 5 seconds longer, the database obeyed me."</td></tr>
+  </table>
+  <p>You did E, U, S and T yourself in the lab. Boolean-blind is the one this case is about, so step 7 covers it in depth.</p>
+
+  <h3>Why the payloads look so strange</h3>
+  <ul>
+    <li><b>Many contexts:</b> the scanner doesn't know where the input lands, so it tries <code>'</code>, <code>%'</code>, <code>')</code>, <code>"</code>, numbers, and so on (step 3).</li>
+    <li><b>Many databases:</b> each DB has its own functions (<code>@@version</code> on SQL Server, <code>version()</code> on PostgreSQL, <code>SQLITE_VERSION()</code> on SQLite). The scanner tries them all. A function that works tells it which database it is: that's <b>fingerprinting</b>.</li>
+    <li><b>Random numbers instead of 1=1:</b> sqlmap-style payloads use <code>6132=6132</code> or <code>4488=2325</code> rather than <code>1=1</code>, plus a random tag after the comment. Making every payload unique helps the scanner recognise its own payload if it's echoed back in the page, and avoids matching cached responses or simple WAF signatures. (That's the general reasoning; the exact motivation inside <code>sqlmap-cr</code> isn't documented in our sources.) For a real SQL database the random parts make no difference: <code>6132=6132</code> is just as true as <code>1=1</code>, and the tag is inside a comment.</li>
+    <li><b>Level and risk:</b> this scan ran with <code>level=3 risk=3</code> (sqlmap's default is 1/1). Higher means more payloads, more contexts, more aggressive tests. Thorough, but more chances to be fooled on a noisy target.</li>
+  </ul>
+  <div class="callout case"><b>Keep this in mind for the case</b>Those random numbers and tags are harmless for a database but they are <i>extra words</i>. If the endpoint is a search engine that scores every word, each random word changes the results. That's the trap.</div>
+</section>
+
+<!-- ============================ STEP 7 ============================ -->
+<section class="step prose" id="s7">
+  <div class="kicker">Step 7</div>
+  <h2>Boolean-based blind detection, in depth</h2>
+  <p>"Blind" means the attacker sees no error and no data, only whether the page looks "normal" or "different". It works like the game "20 questions": the scanner asks yes/no questions by appending conditions, and reads the answer from the page.</p>
+
+  <h3>What it looks like on a vulnerable app</h3>
+  <p>Original value <code>drx</code>, injected into <code>LIKE '%…%'</code>:</p>
+  <div class="three">
+    <div class="r"><h5>Baseline: <code>drx</code></h5><ul><li>DRX_FARM_ AND_ FIELD</li><li>DRX_PINE_OF_ HIGHLAND</li><li>DRX_OAK</li></ul></div>
+    <div class="r"><h5>TRUE: <code>drx%' AND 1=1-- -</code></h5><ul><li>DRX_FARM_ AND_ FIELD</li><li>DRX_PINE_OF_ HIGHLAND</li><li>DRX_OAK</li></ul><span class="tag ok">same as baseline</span></div>
+    <div class="r"><h5>FALSE: <code>drx%' AND 1=2-- -</code></h5><ul><li style="list-style:none;font-family:inherit;color:var(--muted)">(empty list)</li></ul><span class="tag bad">different</span></div>
+  </div>
+  <p>TRUE changes nothing, FALSE removes every row. The <b>only</b> difference between the two payloads is <code>1</code> vs <code>2</code>, so the logic must have been evaluated by a database. That's a real finding.</p>
+
+  <h3>The four assumptions behind the method</h3>
+  <p>Boolean-blind only works if all four are true. In this case, two of them were false:</p>
+  <table>
+    <tr><th>#</th><th>Assumption</th><th>Meaning</th><th>In this case</th></tr>
+    <tr><td>1</td><td>The baseline is stable</td><td>Sending the same input twice gives the same response, so any difference later is caused by the payload.</td><td><span class="tag ok">held</span> <code>aa107068</code> gave identical answers 5 times.</td></tr>
+    <tr><td>2</td><td>TRUE ≈ baseline</td><td>Adding a true condition changes nothing.</td><td><span class="tag bad">failed</span> Adding "AND 1=1" changed the results, because "AND" is a word that matches names like STOP_ <b>AND</b>_ SHOP.</td></tr>
+    <tr><td>3</td><td>FALSE ≠ baseline</td><td>Adding a false condition removes rows.</td><td><span class="tag warn">held, for the wrong reason</span> FALSE was different from the baseline, but so was TRUE, by exactly the same amount.</td></tr>
+    <tr><td>4</td><td>Only the logic differs between TRUE and FALSE</td><td>Random numbers and comment tags must not affect the response.</td><td><span class="tag bad">failed</span> Every random number and tag changed the results.</td></tr>
+  </table>
+  <div class="callout plain"><b>In plain words</b>Boolean-blind detection only ever asks "is response A different from response B?". It can't ask <i>why</i> they differ. Anything that makes responses depend on the exact input text (a search engine, a spell-checker, a cache, a timestamp, a rotating ad) can fake a "difference". That's why boolean-blind is the technique most prone to false positives.</div>
+
+  <h3>Ratios and tolerance: "how different is different?"</h3>
+  <p>Real pages often contain small dynamic parts (timestamps, CSRF tokens), so sqlmap doesn't demand byte-identical pages. It computes a <b>similarity ratio</b> between two pages, from 0 (nothing in common) to 1 (identical). A page "looks TRUE" if its ratio to the reference is high enough, within a <b>tolerance</b> margin.</p>
+  <p>In this case the engine logged <code>true_ratio 0.945</code>, <code>false_ratio 0.957</code>, tolerance <code>0.003</code>, page lengths 687 vs 711 bytes. The "true" and "false" pages were about 95% similar to each other, and the decision rested on a hair-thin margin. When the decision depends on differences that small, normal reshuffling at the bottom of a top-10 list can land on the "right" side often enough to pass.</p>
+</section>
+
+<!-- ============================ STEP 8 ============================ -->
+<section class="step prose" id="s8">
+  <div class="kicker">Step 8</div>
+  <h2>What the scanner actually did here (timeline, explained)</h2>
+  <p>From the engine logs of the Dec 12 run (Dec 12, UTC). The note's version is dense; here each phase also says what it means.</p>
+  <table>
+    <tr><th>Time</th><th>Phase</th><th>What happened</th><th>What it means</th></tr>
+    <tr><td>06:06:55</td><td>Start</td><td>Found one testable parameter, <code>SearchValue</code>, original value <code>aa107068</code>.</td><td>The scanner picked the input to attack.</td></tr>
+    <tr><td>06:06:55–56</td><td>Baseline ×5</td><td>Sent <code>aa107068</code> five times. Identical answers each time: 8 random-looking names (<code>AuAAOkMkVMJd</code>, …), ~35 ms.</td><td>Assumption 1 holds: same input, same answer. Good start for the scanner.</td></tr>
+    <tr><td>06:06:56</td><td>Break test</td><td><code>aa107068akfbx'jfgka"</code> (unbalanced quotes) → 200, normal results.</td><td><b>First red flag for the finding.</b> A vulnerable app usually crashes (500) on a stray quote. Nothing happened.</td></tr>
+    <tr><td>06:06:57–07:02</td><td>Error probes</td><td>Error tricks for MySQL, SQL Server, PostgreSQL, Oracle, SQLite → always 200, with names matching the <i>words</i>: <code>EXTRACTVALUE</code> → MAJOR_<b>VALUE</b>; <code>SELECT</code> → CORNERMART_<b>SELECT</b>.</td><td>No database error at all. The SQL keywords were searched as text.</td></tr>
+    <tr><td>06:07:02–07</td><td>Classic TRUE/FALSE pairs</td><td><code>AND 1=1</code> vs <code>AND 1=2</code> in every quoting style.</td><td><b>Each pair returned byte-identical responses.</b> The logic had no effect at all. Strong sign of no SQL.</td></tr>
+    <tr><td>06:07:02</td><td>"reflective values"</td><td>Log: <code>reflective value(s) found and filtering out</code>.</td><td>The engine noticed payload words in the response and tried to ignore them. But here the words weren't echoed: they <i>chose</i> which names came back.</td></tr>
+    <tr><td>06:07:07.576</td><td>Heuristic positive</td><td>Log: <code>Heuristic boolean-blind probe positive</code>, DBMS empty.</td><td>Something "looked boolean". Most likely: payloads with "AND" vs the baseline (8 <code>Au…</code> names vs 10 "AND" names). That's a difference caused by a word, not logic.</td></tr>
+    <tr><td>06:07–06:14</td><td>sqlmap-style enumeration</td><td>~226 payloads like <code>aa107068'AND 4488=2325-- k1XYTInJ</code>, each with <b>new random numbers and tags</b>.</td><td>Every random word reshuffled the results, so "true" and "false" payloads kept looking different. The trap.</td></tr>
+    <tr><td>06:09, 06:12–13</td><td>Engine overload</td><td><code>Timeout on sheduling the request</code> ×6; some requests retried.</td><td>Extra noise. Probably not the cause, but it doesn't help.</td></tr>
+    <tr><td><b>06:14:55</b></td><td><b>Decision</b></td><td><code>vulnerable=true injections_found=1 payloads_tested=226</code></td><td>The scanner concluded "boolean-blind SQLi".</td></tr>
+    <tr><td>06:14:55–06:15:10</td><td>Fingerprint</td><td>Calibration <code>(0=1)-- fblv</code> vs <code>(1=1)-- yfgz</code>: 684 vs 687 bytes. MySQL/PG/MSSQL/Oracle probes "false", SQLite probe "true".</td><td>"SQLite" won only because the word <code>SQLITE_VERSION</code> produced a page closer to the "true" one. A word match, not a database answering.</td></tr>
+    <tr><td>06:15:11</td><td>Recalibration</td><td><code>(0=1)-- kqte</code> vs <code>(1=1)-- wjtm</code>: ratios 0.957 / 0.945, tolerance 0.003.</td><td>The margin it relied on was tiny.</td></tr>
+    <tr><td>06:15:12</td><td>Extraction</td><td>Tried to read <code>SQLITE_VERSION()</code> → <code>value_length=0</code>.</td><td><b>Nothing could be read.</b> With real SQLi it would read the version character by character.</td></tr>
+    <tr><td>06:15:12</td><td>Report</td><td>Issue reported with no DBMS and no banner.</td><td>Matches what the finding says.</td></tr>
+  </table>
+</section>
+
+<!-- ============================ STEP 9 ============================ -->
+<section class="step prose" id="s9">
+  <div class="kicker">Step 9</div>
+  <h2>The evidence that it's a false positive</h2>
+
+  <h3>9.1 First, how a search engine reads your text</h3>
+  <p>A SQL database looks for an exact pattern: <code>LIKE '%probe_521e46%'</code> finds only names containing exactly that text, usually nothing. A full-text search engine such as <b>Elasticsearch</b> works differently:</p>
+  <ol>
+    <li><b>Tokenise:</b> split the text into words, drop punctuation. <code>aa107068' AND (0=1)-- fblv</code> becomes <code>aa107068</code>, <code>and</code>, <code>fblv</code>. Quotes, <code>=</code>, <code>(</code>, <code>--</code> and single characters disappear.</li>
+    <li><b>Break words into pieces (n-grams)</b> so partial matches work: <code>and</code> → <code>an</code>, <code>nd</code>, <code>and</code>.</li>
+    <li><b>Score every stored name</b> by how many pieces it shares with your words.</li>
+    <li><b>Return the top 10</b>, best first. There's always a "closest" match, so you almost always get results.</li>
+  </ol>
+  <p>Try it. Type any payload and compare what each system "sees":</p>
+  <div class="card">
+    <input type="text" class="payload" id="eyesInput" value="aa107068' AND (0=1)-- fblv" style="width:100%" spellcheck="false">
+    <div class="grid2" style="margin-top:10px">
+      <div><b>A SQL database sees</b> (if the input were glued into the query)<div class="sql" id="eyesSql" style="margin-top:6px"></div></div>
+      <div><b>A search engine sees</b> (only these words matter)<div class="tokens" id="eyesTok" style="margin-top:6px"></div><p class="mini" id="eyesNote"></p></div>
+    </div>
+  </div>
+  <p>Notice: to the search engine, <code>AND 1=1</code> and <code>AND 1=2</code> are the <b>same words</b> (<code>1</code>, <code>2</code> and <code>=</code> are dropped). But <code>fblv</code> and <code>kqte</code> are <b>different words</b>. That's the exact opposite of a SQL database. Keep that picture in mind for the next three pieces of evidence.</p>
+
+  <h3>9.2 Harmless values return "closest matches"</h3>
+  <p>Before attacking, the scanner sent harmless values (Dec 2 logs):</p>
+  <table>
+    <tr><th><code>SearchValue</code></th><th>Results</th><th>What it shows</th></tr>
+    <tr><td><code>probe_521e46</code></td><td><b>PRO</b>PEL NP Gold30, <b>PRO</b>PEL NP Gold90, <code>AuJPrOlFmq5a</code>…</td><td>"probe" partly matches "PROSPER".</td></tr>
+    <tr><td><code>test_value_426</code></td><td>MAJOR_<b>VALUE</b>, BRAND<b>TEST</b>1, MEGA<b>VALU</b>, UNITED_STORES_METRO_ <b>426</b>…</td><td>Every word contributes, even the number.</td></tr>
+    <tr><td><code>aa1modified</code> (twice)</td><td>identical 10 results both times</td><td>Same input, same output (deterministic).</td></tr>
+  </table>
+  <p>A SQL <code>LIKE</code> would return nothing for <code>probe_521e46</code>. Returning ten "closest" names ranked by partial word similarity is how a full-text search engine behaves.</p>
+
+  <h3>9.3 TRUE and FALSE give byte-identical answers</h3>
+  <p>A "hash" is a fingerprint of the response body: same hash means the bodies are identical byte for byte.</p>
+  <table>
+    <tr><th><code>SearchValue</code></th><th>Results</th><th>Body hash</th></tr>
+    <tr><td><code>aa107068</code> (baseline ×5)</td><td>8</td><td><span class="hash" style="background:#6b7280">8042a26b</span></td></tr>
+    <tr><td><code>aa107068 AND 1=1</code></td><td>10</td><td><span class="hash" style="background:#3451c7">f59c4263</span></td></tr>
+    <tr><td><code>aa107068 AND 1=2</code></td><td>10</td><td><span class="hash" style="background:#3451c7">f59c4263</span></td></tr>
+    <tr><td><code>aa107068' AND '1'='1</code></td><td>10</td><td><span class="hash" style="background:#3451c7">f59c4263</span></td></tr>
+    <tr><td><code>aa107068' AND '1'='2</code></td><td>10</td><td><span class="hash" style="background:#3451c7">f59c4263</span></td></tr>
+    <tr><td><code>aa107068' AND 1=1-- -</code></td><td>10</td><td><span class="hash" style="background:#3451c7">f59c4263</span></td></tr>
+    <tr><td><code>aa107068' AND 1=2-- -</code></td><td>10</td><td><span class="hash" style="background:#3451c7">f59c4263</span></td></tr>
+    <tr><td><code>aa107068 OR 1=1</code></td><td>10</td><td><span class="hash" style="background:#0f8a6a">63bfe96c</span></td></tr>
+    <tr><td><code>aa107068 OR 1=2</code></td><td>10</td><td><span class="hash" style="background:#0f8a6a">63bfe96c</span></td></tr>
+  </table>
+  <p><b>What it means:</b> in every quoting style, TRUE and FALSE are the same. If a database were evaluating the logic, <code>AND 1=2</code> would have removed rows. The logic has no effect, so no SQL is being evaluated. Note also that all the <code>AND</code> variants share one hash and the <code>OR</code> variants share another: the response depends on the <b>word</b> (AND vs OR), not on the logic.</p>
+
+  <h3>9.4 The decisive proof: random parts change the answer</h3>
+  <table>
+    <tr><th><code>SearchValue</code></th><th>Logic</th><th>Body hash</th></tr>
+    <tr><td><code>aa107068' AND (0=1)-- fblv</code></td><td>FALSE</td><td><span class="hash" style="background:#b4235a">14c0940a</span></td></tr>
+    <tr><td><code>aa107068' AND (0=1)-- kqte</code></td><td>FALSE (identical logic)</td><td><span class="hash" style="background:#b35c00">880c7d28</span></td></tr>
+    <tr><td><code>aa107068 AND 3366=6088</code></td><td>FALSE</td><td><span class="hash" style="background:#6b4fbb">93b80155</span></td></tr>
+    <tr><td><code>aa107068'AND 4488=2325-- k1XYTInJ</code></td><td>FALSE</td><td><span class="hash" style="background:#2a7f9e">4466bfe7</span></td></tr>
+    <tr><td><code>aa107068'AND 6132=6132-- MeByKkd5</code></td><td>TRUE (the reported payload)</td><td><span class="hash" style="background:#7a8b18">d428404e</span></td></tr>
+  </table>
+  <div class="callout key"><b>Why this is impossible for real SQL injection</b>The first two rows have the <b>same</b> false condition <code>(0=1)</code>. The only difference is the text after <code>--</code>, which a SQL database ignores completely. Yet the answers differ. For a search engine, <code>fblv</code> and <code>kqte</code> are just two more words to match, and they reshuffle the lower-ranked results. Same for random numbers: <code>795</code> and <code>861</code> show up as matches (UNITED_ STORES_ COMPREHENSIVE_<b>795</b> / <b>861</b>).</div>
+
+  <h3>9.5 SQL words are matched as text, never run</h3>
+  <ul>
+    <li><b>AND</b> → DRX_STOP_ <b>AND</b>_ SHOP, DRX_GIANT_OF_ HIGHL<b>AND</b></li>
+    <li><b>SELECT</b> → CORNERMART_<b>SELECT</b>, APEX_<b>SELECT</b></li>
+    <li><b>EXTRACTVALUE</b> → MAJOR_<b>VALUE</b>, MEGA<b>VALU</b></li>
+    <li><b>CONNECTION_ID / SQLITE_VERSION</b> → DRX_THIRD_PARTY_S<b>TATION</b>_854 (shared pieces like "tion")</li>
+  </ul>
+
+  <h3>9.6 Nothing else backs the finding up</h3>
+  <p>Real SQL injection almost always leaves <b>corroborating signals</b>. Here there were none:</p>
+  <table>
+    <tr><th>Signal</th><th>Real SQLi</th><th>This case</th></tr>
+    <tr><td>Errors on broken syntax</td><td>500 or a DB error on a stray quote or invalid function</td><td>All ~226 payloads: HTTP 200, ~35 ms, even <code>__SQLMAP_NONEXISTENT_FN_64702()</code></td></tr>
+    <tr><td>Time delay</td><td>Delay matches the requested sleep</td><td>Every response 32–48 ms</td></tr>
+    <tr><td>DBMS fingerprint</td><td>One database's functions work, consistently</td><td>"SQLite", by a word match. SQLite doesn't fit an ASP.NET + Elasticsearch-style stack</td></tr>
+    <tr><td>Data extraction</td><td>Version banner read character by character</td><td><code>value_length=0</code>: nothing read</td></tr>
+  </table>
+</section>
+
+<!-- ============================ STEP 10: GAME 2 ============================ -->
+<section class="step" id="s10">
+  <div class="prose">
+  <div class="kicker game">Step 10 · Game 2</div>
+  <h2>Be the detective: which server is really injectable?</h2>
+  <p>Two servers answer the same suggestion endpoint, with the same 40 pricing-set names. <b>One</b> glues your text into a SQL query (really vulnerable). <b>The other</b> is a fuzzy search engine (like the customer's endpoint). Both answer HTTP 200 with up to 10 names, and both would make a scanner suspicious. You don't know which is which; they're shuffled every round.</p>
+  <p>Run experiments, compare the response hashes (same colour = identical body), then give your verdict. The payloads use <code>%'</code> because the vulnerable server's input lands inside <code>LIKE '%…%'</code> (see "context", step 3).</p>
+  </div>
+
+  <div class="game" id="det">
+    <h3>🔎 Detective: real SQLi or false positive? <span id="detRound" style="float:right;font-size:.9rem;color:var(--muted)">Round 1</span></h3>
+    <div class="controls" id="detExperiments"></div>
+    <div class="controls">
+      <input type="text" class="payload" id="detInput" value="DRX" spellcheck="false" autocomplete="off">
+      <button class="primary" id="detSend">Send to both servers</button>
+      <button id="detClear">Clear log</button>
+    </div>
+    <table class="loglist" id="detLog">
+      <thead><tr><th>#</th><th>SearchValue</th><th>Server A</th><th>Server B</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="mini">Click a row to see both response bodies. Names highlighted in yellow are the ones that differ from the row above it.</p>
+    <div class="grid2" id="detBodies" style="display:none">
+      <div class="panel"><h4>Server A body</h4><ol class="names" id="detBodyA"></ol></div>
+      <div class="panel"><h4>Server B body</h4><ol class="names" id="detBodyB"></ol></div>
+    </div>
+    <div class="card" style="background:#fbfaf7">
+      <b>Your verdict</b>
+      <div class="controls">
+        <label>Server A is…
+          <select id="vA"><option value="">choose</option><option value="sql">Really injectable (SQL)</option><option value="fuzzy">Search engine (false positive)</option></select></label>
+        <label>Server B is…
+          <select id="vB"><option value="">choose</option><option value="sql">Really injectable (SQL)</option><option value="fuzzy">Search engine (false positive)</option></select></label>
+        <button class="primary" id="detCheck">Check my verdict</button>
+        <button id="detNew">New round (reshuffle)</button>
+      </div>
+      <div id="detResult"></div>
+    </div>
+    <details>
+      <summary>Detective hints (try first without them)</summary>
+      <ol>
+        <li>Is each server's <b>baseline</b> stable? (Send <code>DRX</code> twice.)</li>
+        <li>Does <b>TRUE</b> look like the baseline, and does <b>FALSE</b> look different?</li>
+        <li>Do the <b>same logic with different comment tags</b> give the same answer? On real SQL they must.</li>
+        <li>What does a <b>stray quote</b> do?</li>
+      </ol>
+    </details>
+  </div>
+
+  <div class="prose">
+  <h3>Now be the scanner: naive check vs strict check</h3>
+  <p>The detective work you just did is a <b>strict</b> confirmation. Below, a simulated scanner runs sqlmap-style tests with fresh random numbers and tags (like the real engine), against either server. The <b>naive</b> check asks only "do TRUE and FALSE responses differ?". The <b>strict</b> check adds controls: the classic <code>1=1</code>/<code>1=2</code> pair must differ, and the <b>same</b> logic with <b>different</b> random tags must give the <b>same</b> answer. Run both against both servers.</p>
+  </div>
+  <div class="game" id="sim">
+    <h3>🤖 Scanner simulator</h3>
+    <div class="controls">
+      <label>Target
+        <select id="simTarget"><option value="fuzzy">Search engine (like the real case)</option><option value="sql">Vulnerable SQL server</option></select></label>
+      <button class="primary" id="simNaive">Run naive check</button>
+      <button class="primary" id="simStrict">Run strict check</button>
+    </div>
+    <pre class="simlog" id="simLog">Choose a target and run a check.</pre>
+  </div>
+  <div class="prose">
+    <div class="callout case"><b>What you should see</b>The naive check calls <b>both</b> servers vulnerable: on the search engine, random tags alone make TRUE and FALSE differ. The strict check gets both right. In the real case, the engine's confirmation was closer to the naive one; step 11 explains how.</div>
+  </div>
+</section>
+
+<!-- ============================ STEP 11 ============================ -->
+<section class="step prose" id="s11">
+  <div class="kicker">Step 11</div>
+  <h2>Why a careful scanner still said "vulnerable"</h2>
+  <ol>
+    <li><b>The target reacts to every word.</b> It always gives the same answer for the same input (so the baseline looked stable), but changes its answer for any change in the words. Assumption 1 held, so the scanner trusted the comparisons that followed.</li>
+    <li><b>Every sqlmap-style payload has fresh random parts.</b> <code>6132=6132-- MeByKkd5</code> and <code>4488=2325-- k1XYTInJ</code> differ in logic <i>and</i> in random words. When the scanner compared "true" against "false" responses, it was mixing the logic difference (zero here) with the noise difference (always present).</li>
+    <li><b>The thresholds were tight.</b> True and false pages were ~95% similar, decided with a 0.003 tolerance. Reshuffling the bottom of a top-10 list easily crosses a line that thin, sometimes in the "right" direction.</li>
+    <li><b>Weak confirmation.</b> The engine reported the issue even though: no database was identified by errors; extraction returned nothing; the classic <code>1=1</code>/<code>1=2</code> pairs were identical. A stricter check would re-test the <b>same</b> condition with <b>different</b> random tags (true vs true, false vs false) and require identical answers, exactly what the simulator's strict check does.</li>
+    <li><b>Background noise:</b> the engine was overloaded (scheduling timeouts at 06:09 and 06:12–06:13), so some requests were delayed or retried. Probably not the cause, but it adds noise.</li>
+  </ol>
+  <div class="callout plain"><b>The whole case in three sentences</b>Boolean-blind detection decides "vulnerable" when TRUE and FALSE payloads produce different responses. On a fuzzy search endpoint every word changes the response, including the random numbers and comment tags the scanner adds, so TRUE and FALSE payloads always differ. The proof that no SQL runs: identical answers for <code>1=1</code> vs <code>1=2</code>, and different answers for the same condition with different comment tags.</div>
+</section>
+
+<!-- ============================ STEP 12 ============================ -->
+<section class="step prose" id="s12">
+  <div class="kicker">Step 12</div>
+  <h2>Your reusable checklist for any SQLi finding</h2>
+  <ol class="checklist">
+    <li><b>Read the finding fully:</b> technique, parameter, payload, response, DBMS, banner. <i>"Boolean-blind" + "unable to identify the DBMS" is a yellow flag.</i></li>
+    <li><b>Ask what the endpoint is for.</b> A type-ahead "suggestion" endpoint with <code>/es/</code> in the path suggests a search engine, not SQL.</li>
+    <li><b>Send a harmless random value.</b> Results for <code>probe_521e46</code>? That's fuzzy search. A SQL <code>LIKE</code>/<code>=</code> would return nothing.</li>
+    <li><b>Compare TRUE/FALSE with identical noise</b> (<code>1=1</code> vs <code>1=2</code>, same prefix and suffix). Identical answers → the logic has no effect.</li>
+    <li><b>Compare the same logic with different noise</b> (<code>(0=1)-- fblv</code> vs <code>(0=1)-- kqte</code>). Different answers → the noise has an effect → not SQL.</li>
+    <li><b>Look for corroboration:</b> errors on a stray quote, time delays, a consistent DBMS fingerprint, extracted data.</li>
+    <li><b>Check the stack makes sense:</b> a "SQLite" fingerprint on ASP.NET + Elasticsearch doesn't.</li>
+  </ol>
+
+  <h3>What would make you call it a true positive?</h3>
+  <ul>
+    <li><code>1=1</code> and <code>1=2</code> give consistently different answers, and changing only the random tag never changes the answer.</li>
+    <li>A stray quote causes a 500 or a database error, and fixing the quote balance fixes it.</li>
+    <li>A time-based payload delays the response by the requested amount, repeatably (and proportionally: 3 s asks give 3 s, 6 s asks give 6 s).</li>
+    <li>The scanner extracts real data, such as a version banner.</li>
+  </ul>
+
+  <h3>Manual reproduction table (for the customer or an engineer)</h3>
+  <table>
+    <tr><th>#</th><th><code>SearchValue</code></th><th>Real SQLi would give</th><th>Fuzzy search gives</th></tr>
+    <tr><td>1</td><td><code>aa107068</code></td><td>baseline</td><td>baseline (8 <code>Au…</code> names)</td></tr>
+    <tr><td>2</td><td><code>aa107068' AND 1=1-- x</code></td><td>same as 1</td><td>"AND" names</td></tr>
+    <tr><td>3</td><td><code>aa107068' AND 1=2-- x</code></td><td>empty or different</td><td>same as 2</td></tr>
+    <tr><td>4</td><td><code>aa107068 AND 1=1 x</code></td><td>same as 1 (or an error)</td><td>about the same as 2</td></tr>
+    <tr><td>5</td><td><code>aa107068'</code></td><td>500 or SQL error</td><td>200, normal</td></tr>
+    <tr><td>6</td><td><code>zzzz and</code></td><td>nothing</td><td>the same "AND" names</td></tr>
+  </table>
+
+  <h3>Suggested false-positive reason (from the note, not applied yet)</h3>
+  <div class="card mini" style="color:var(--ink)">Fuzzy full-text (Elasticsearch-style) suggestion endpoint. Responses depend only on the search terms. Boolean true/false pairs (1=1 vs 1=2, all quoting styles) return identical responses; the same false condition with different random comment tags returns different responses; no DBMS errors, no extraction.</div>
+  <p class="mini">Open points: Elasticsearch is inferred, not confirmed by the customer; the exact comparison that triggered the heuristic isn't logged.</p>
+</section>
+
+<!-- ============================ STEP 13 ============================ -->
+<section class="step prose quiz" id="s13">
+  <div class="kicker">Step 13</div>
+  <h2>Quiz</h2>
+  <p>Pick an answer; you'll see why it's right or wrong. <span id="quizScore" class="score"></span></p>
+  <div id="quiz"></div>
+</section>
+
+<!-- ============================ STEP 14 ============================ -->
+<section class="step prose" id="s14">
+  <div class="kicker">Step 14</div>
+  <h2>Glossary</h2>
+  <table>
+    <tr><th>Term</th><th>Meaning</th></tr>
+    <tr><td>DAST</td><td>Dynamic Application Security Testing: testing a running app from the outside by sending requests. Bright is a DAST tool.</td></tr>
+    <tr><td>Entrypoint (EP)</td><td>One method + URL (+ parameters) that the scanner tests.</td></tr>
+    <tr><td>Baseline</td><td>The response to the original, unmodified request. Everything else is compared to it.</td></tr>
+    <tr><td>Payload</td><td>The modified input the scanner sends to test for a vulnerability.</td></tr>
+    <tr><td>Context</td><td>What surrounds the input inside the query (quotes, parentheses, a number). The payload must fit it.</td></tr>
+    <tr><td>Boolean-based blind</td><td>Inferring injection from TRUE/FALSE response differences when no data or error is visible.</td></tr>
+    <tr><td>Parameterized query</td><td>A query with placeholders (<code>@p</code>); the values are sent separately and can never become code.</td></tr>
+    <tr><td>Reflective values</td><td>Parts of the payload that appear in the response. sqlmap filters them out before comparing. Here the payload words didn't just appear, they <i>decided</i> the results.</td></tr>
+    <tr><td>Fingerprinting</td><td>Working out which database it is from functions that exist in only one (<code>@@version</code>, <code>SQLITE_VERSION()</code>…).</td></tr>
+    <tr><td>Ratio / tolerance</td><td>A 0–1 similarity score between two pages, and the margin used to call a page "true" or "false".</td></tr>
+    <tr><td>Hash</td><td>A short fingerprint of a response body. Same hash = byte-identical body.</td></tr>
+    <tr><td>Elasticsearch</td><td>A full-text search engine. Splits text into tokens, ranks documents by relevance, often with fuzzy/n-gram matching. Not SQL, so SQL injection doesn't apply (it has its own query-injection risks, which look different).</td></tr>
+    <tr><td>Model binding (ASP.NET)</td><td>The framework converts JSON into typed objects and answers 400 when types don't match.</td></tr>
+    <tr><td>Repeater</td><td>Bright's agent inside the customer network that relays scanner traffic to internal hosts.</td></tr>
+  </table>
+  <p class="mini" style="margin-top:30px">Lesson generated 2026-12-12 from the vault note "SQLi false positive investigation". The games are simulations for learning; their SQL engine and search scoring are simplified.</p>
+</section>
+</main>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Mini SQL engine (SQL Server-flavoured subset)
+   ===================================================================== */
+class SqlError extends Error {}
+const sqlErr = m => new SqlError(m);
+const KW = new Set(['SELECT','FROM','WHERE','AND','OR','NOT','LIKE','UNION','ALL','DELETE','DROP','TABLE','UPDATE','SET','INSERT','INTO','VALUES','WAITFOR','DELAY','ORDER','BY','ASC','DESC','NULL','AS','IS','TOP']);
+const SYSVARS = {'@@version':'Microsoft SQL Server 2019 (RTM-CU22) - 15.0.4322.2 (X64) Standard Edition','@@servername':'PRICING-DB01'};
+
+function tokenize(s){
+  const toks=[]; let i=0, error=null;
+  const push=(type,v,st,en)=>toks.push({type,v,s:st,e:en,raw:s.slice(st,en)});
+  while(i<s.length){
+    const c=s[i];
+    if(/\s/.test(c)){i++;continue;}
+    if(c==='-'&&s[i+1]==='-'){let j=s.indexOf('\n',i); if(j<0)j=s.length; push('comment',null,i,j); i=j; continue;}
+    if(c==='/'&&s[i+1]==='*'){let j=s.indexOf('*/',i+2); if(j<0){push('comment',null,i,s.length); error="Missing end comment mark '*/'."; break;} push('comment',null,i,j+2); i=j+2; continue;}
+    if(c==="'"){
+      let j=i+1,v='',closed=false;
+      while(j<s.length){ if(s[j]==="'"){ if(s[j+1]==="'"){v+="'";j+=2;continue;} closed=true; break;} v+=s[j]; j++; }
+      if(!closed){ toks.push({type:'string',v,s:i,e:s.length,raw:s.slice(i),unterminated:true}); error=`Unclosed quotation mark after the character string '${v}'.`; break; }
+      push('string',v,i,j+1); i=j+1; continue;
+    }
+    if(/[0-9]/.test(c)){let j=i; while(j<s.length&&/[0-9.]/.test(s[j]))j++; push('number',parseFloat(s.slice(i,j)),i,j); i=j; continue;}
+    if(c==='@'){let j=i+1; if(s[j]==='@')j++; while(j<s.length&&/\w/.test(s[j]))j++; push('var',s.slice(i,j).toLowerCase(),i,j); i=j; continue;}
+    if(/[A-Za-z_]/.test(c)){let j=i; while(j<s.length&&/\w/.test(s[j]))j++; const w=s.slice(i,j),U=w.toUpperCase(); if(KW.has(U)) push('kw',U,i,j); else push('ident',w,i,j); i=j; continue;}
+    if(c==='['||c==='"'){const close=c==='['?']':'"'; const j=s.indexOf(close,i+1); if(j<0){push('ident',s.slice(i+1),i,s.length); error=`Unclosed quotation mark after the character string '${s.slice(i+1)}'.`; break;} push('ident',s.slice(i+1,j),i,j+1); i=j+1; continue;}
+    const two=s.slice(i,i+2);
+    if(['<=','>=','<>','!='].includes(two)){push('op',two,i,i+2); i+=2; continue;}
+    if('=<>(),;*+-/%'.includes(c)){push('op',c,i,i+1); i++; continue;}
+    push('bad',c,i,i+1); error=`Incorrect syntax near '${c}'.`; break;
+  }
+  return {toks,error};
+}
+
+function parse(allToks){
+  const T=allToks.filter(t=>t.type!=='comment'); let p=0;
+  const peek=(o=0)=>T[p+o]; const eof=()=>p>=T.length;
+  const nearTxt=()=>{const t=T[p]||T[T.length-1]; if(!t) return ''; return t.type==='string'?t.v:t.raw;};
+  const fail=()=>{throw sqlErr(`Incorrect syntax near '${nearTxt()}'.`);};
+  const isKw=(k,o=0)=>{const t=peek(o); return !!t&&t.type==='kw'&&t.v===k;};
+  const isOp=(k,o=0)=>{const t=peek(o); return !!t&&t.type==='op'&&t.v===k;};
+  const eatKw=k=>{if(isKw(k)){p++;return true;}return false;};
+  const eatOp=k=>{if(isOp(k)){p++;return true;}return false;};
+  const needKw=k=>{if(!eatKw(k))fail();};
+  const needOp=k=>{if(!eatOp(k))fail();};
+  const ident=()=>{const t=peek(); if(t&&t.type==='ident'){p++;return t.v;} fail();};
+  const STMT=['SELECT','DELETE','DROP','UPDATE','INSERT','WAITFOR'];
+  function script(){
+    const out=[];
+    while(!eof()){
+      if(eatOp(';')) continue;
+      out.push(statement());
+      if(!eof() && !isOp(';') && !(peek().type==='kw'&&STMT.includes(peek().v))) fail();
+    }
+    return out;
+  }
+  function statement(){
+    const t=peek(); if(t.type!=='kw') fail();
+    switch(t.v){
+      case 'SELECT': return selectStmt();
+      case 'DELETE': { p++; eatKw('FROM'); const tb=ident(); const where=eatKw('WHERE')?expr():null; return {k:'delete',tb,where}; }
+      case 'DROP': { p++; needKw('TABLE'); return {k:'drop',tb:ident()}; }
+      case 'UPDATE': { p++; const tb=ident(); needKw('SET'); const sets=[]; do{ const c=ident(); needOp('='); sets.push({c,e:expr()}); }while(eatOp(',')); const where=eatKw('WHERE')?expr():null; return {k:'update',tb,sets,where}; }
+      case 'INSERT': { p++; eatKw('INTO'); const tb=ident(); let cols=null; if(eatOp('(')){cols=[]; do{cols.push(ident());}while(eatOp(',')); needOp(')');} needKw('VALUES'); needOp('('); const vals=[]; do{vals.push(expr());}while(eatOp(',')); needOp(')'); return {k:'insert',tb,cols,vals}; }
+      case 'WAITFOR': { p++; needKw('DELAY'); return {k:'wait',e:expr()}; }
+      default: fail();
+    }
+  }
+  function selectCore(){
+    needKw('SELECT'); let top=null;
+    if(eatKw('TOP')){const t=peek(); if(!t||t.type!=='number')fail(); p++; top=t.v;}
+    const items=[];
+    if(eatOp('*')) items.push({star:true});
+    else { do{ const e=expr(); let alias=null; if(eatKw('AS')) alias=ident(); items.push({e,alias}); }while(eatOp(',')); }
+    let from=null; if(eatKw('FROM')) from=ident();
+    const where=eatKw('WHERE')?expr():null;
+    return {items,from,where,top};
+  }
+  function selectStmt(){
+    const parts=[{core:selectCore(),all:false}];
+    while(isKw('UNION')){p++; const all=eatKw('ALL'); parts.push({core:selectCore(),all});}
+    let order=null;
+    if(eatKw('ORDER')){needKw('BY'); order=[]; do{const e=expr(); let desc=false; if(eatKw('DESC'))desc=true; else eatKw('ASC'); order.push({e,desc});}while(eatOp(','));}
+    return {k:'select',parts,order};
+  }
+  function expr(){return orE();}
+  function orE(){let a=andE(); while(eatKw('OR')) a={k:'or',a,b:andE()}; return a;}
+  function andE(){let a=notE(); while(eatKw('AND')) a={k:'and',a,b:notE()}; return a;}
+  function notE(){if(eatKw('NOT')) return {k:'not',e:notE()}; return pred();}
+  function pred(){
+    const a=addE(); const t=peek();
+    if(t&&t.type==='op'&&['=','<>','!=','<','>','<=','>='].includes(t.v)){p++; return {k:'cmp',op:t.v,a,b:addE()};}
+    let neg=false; if(isKw('NOT')&&isKw('LIKE',1)){p++;neg=true;}
+    if(eatKw('LIKE')) return {k:'like',a,b:addE(),neg};
+    if(eatKw('IS')){const n=eatKw('NOT'); needKw('NULL'); return {k:'isnull',e:a,neg:n};}
+    return a;
+  }
+  function addE(){let a=mulE(); while(isOp('+')||isOp('-')){const op=T[p++].v; a={k:'arith',op,a,b:mulE()};} return a;}
+  function mulE(){let a=unary(); while(isOp('*')||isOp('/')||isOp('%')){const op=T[p++].v; a={k:'arith',op,a,b:unary()};} return a;}
+  function unary(){if(eatOp('-')) return {k:'neg',e:unary()}; return primary();}
+  function typeName(){const n=ident().toLowerCase(); if(eatOp('(')){const t=peek(); if(t&&(t.type==='number'||t.type==='ident'))p++; needOp(')');} return n;}
+  function primary(){
+    const t=peek(); if(!t) fail();
+    if(t.type==='number'||t.type==='string'){p++; return {k:'lit',v:t.v};}
+    if(t.type==='var'){p++; return {k:'var',n:t.v};}
+    if(isKw('NULL')){p++; return {k:'lit',v:null};}
+    if(t.type==='op'&&t.v==='('){p++; if(isKw('SELECT')){const q=selectStmt(); needOp(')'); return {k:'sub',q};} const e=expr(); needOp(')'); return e;}
+    if(t.type==='ident'){
+      p++;
+      if(eatOp('(')){
+        const name=t.v.toUpperCase();
+        if(name==='CAST'){const e=expr(); needKw('AS'); const ty=typeName(); needOp(')'); return {k:'conv',ty,e};}
+        if(name==='CONVERT'){const ty=typeName(); needOp(','); const e=expr(); needOp(')'); return {k:'conv',ty,e};}
+        if(name==='COUNT'&&eatOp('*')){needOp(')'); return {k:'count'};}
+        const args=[]; if(!isOp(')')){do{args.push(expr());}while(eatOp(','));} needOp(')');
+        return {k:'fn',name,args};
+      }
+      return {k:'col',n:t.v};
+    }
+    fail();
+  }
+  return script();
+}
+
+function findTableKey(db,name){return Object.keys(db.tables).find(x=>x.toLowerCase()===String(name).toLowerCase());}
+function colOf(tb,n){return tb?tb.cols.find(c=>c.n.toLowerCase()===String(n).toLowerCase()):null;}
+function validate(node,tb){
+  if(!node||typeof node!=='object') return;
+  if(node.k==='col'){ if(!colOf(tb,node.n)) throw sqlErr(`Invalid column name '${node.n}'.`); return; }
+  if(node.k==='sub') return;
+  ['a','b','e'].forEach(k=>{ if(node[k]) validate(node[k],tb); });
+  if(node.args) node.args.forEach(x=>validate(x,tb));
+}
+const isNumStr=s=>/^\s*-?\d+(\.\d+)?\s*$/.test(s);
+function toNum(v){
+  if(typeof v==='number') return v;
+  if(typeof v==='boolean') throw sqlErr('An expression of non-boolean type specified in a context where a condition is expected.');
+  if(isNumStr(v)) return parseFloat(v);
+  throw sqlErr(`Conversion failed when converting the nvarchar value '${v}' to data type int.`);
+}
+function boolCheck(v,near){ if(v!==null && typeof v!=='boolean') throw sqlErr(`An expression of non-boolean type specified in a context where a condition is expected, near '${near}'.`); }
+function likeRe(pat){ return new RegExp('^'+String(pat).split('').map(ch=>ch==='%'?'[\\s\\S]*':ch==='_'?'[\\s\\S]':ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('')+'$','i'); }
+const FN={
+  LEN:a=>a[0]==null?null:String(a[0]).replace(/\s+$/,'').length,
+  UPPER:a=>a[0]==null?null:String(a[0]).toUpperCase(),
+  LOWER:a=>a[0]==null?null:String(a[0]).toLowerCase(),
+  SUBSTRING:a=>{ if(a.length!==3) throw sqlErr('The substring function requires 3 argument(s).'); if(a[0]==null)return null; const s=String(a[0]), st=toNum(a[1]), ln=toNum(a[2]); return s.substr(Math.max(st-1,0), Math.max(ln-(st<1?1-st:0),0)); },
+  ASCII:a=>a[0]==null||a[0]===''?null:String(a[0]).charCodeAt(0),
+  CHAR:a=>String.fromCharCode(toNum(a[0])),
+  DB_NAME:()=> 'PricingDb',
+  USER_NAME:()=> 'pricing_app',
+  ISNULL:a=>a[0]==null?a[1]:a[0]
+};
+function ev(n,row,db){
+  switch(n.k){
+    case 'lit': return n.v;
+    case 'var': if(n.n in SYSVARS) return SYSVARS[n.n]; throw sqlErr(`Must declare the scalar variable "${n.n}".`);
+    case 'col': { const key=Object.keys(row||{}).find(k=>k.toLowerCase()===n.n.toLowerCase()); if(key===undefined) throw sqlErr(`Invalid column name '${n.n}'.`); return row[key]; }
+    case 'and': case 'or': { const a=ev(n.a,row,db), b=ev(n.b,row,db); const w=n.k.toUpperCase(); boolCheck(a,w); boolCheck(b,w); return n.k==='and' ? (a===true&&b===true) : (a===true||b===true); }
+    case 'not': { const v=ev(n.e,row,db); boolCheck(v,'NOT'); return v===null?null:!v; }
+    case 'cmp': {
+      let a=ev(n.a,row,db), b=ev(n.b,row,db);
+      if(a===null||b===null) return null;
+      if(typeof a==='boolean'||typeof b==='boolean') throw sqlErr(`Incorrect syntax near '${n.op}'.`);
+      if(typeof a!==typeof b){a=toNum(a); b=toNum(b);}
+      else if(typeof a==='string'){a=a.toLowerCase().replace(/\s+$/,''); b=b.toLowerCase().replace(/\s+$/,'');}
+      switch(n.op){case '=':return a===b; case '<>': case '!=':return a!==b; case '<':return a<b; case '>':return a>b; case '<=':return a<=b; case '>=':return a>=b;}
+      return null;
+    }
+    case 'like': { const a=ev(n.a,row,db), b=ev(n.b,row,db); if(a===null||b===null) return null; const r=likeRe(b).test(String(a)); return n.neg?!r:r; }
+    case 'isnull': { const v=ev(n.e,row,db); return n.neg? v!==null : v===null; }
+    case 'arith': {
+      const a=ev(n.a,row,db), b=ev(n.b,row,db); if(a===null||b===null) return null;
+      if(n.op==='+'&&typeof a==='string'&&typeof b==='string') return a+b;
+      const x=toNum(a), y=toNum(b);
+      switch(n.op){case '+':return x+y; case '-':return x-y; case '*':return x*y; case '/': if(y===0) throw sqlErr('Divide by zero error encountered.'); return Math.trunc(x/y); case '%': if(y===0) throw sqlErr('Divide by zero error encountered.'); return x%y;}
+      return null;
+    }
+    case 'neg': { const v=ev(n.e,row,db); return v===null?null:-toNum(v); }
+    case 'conv': { const v=ev(n.e,row,db); if(v===null) return null; if(['int','bigint','smallint','tinyint','numeric','decimal','float'].includes(n.ty)) return toNum(v); if(n.ty.includes('char')||n.ty==='text') return String(v); throw sqlErr(`Type ${n.ty} is not a defined system type.`); }
+    case 'fn': { const f=FN[n.name]; if(!f) throw sqlErr(`'${n.name.toLowerCase()}' is not a recognized built-in function name.`); return f(n.args.map(x=>ev(x,row,db))); }
+    case 'sub': { const r=execSelect(n.q,db); if(r.cols.length!==1) throw sqlErr('Only one expression can be specified in the select list when the subquery is not introduced with EXISTS.'); if(r.rows.length>1) throw sqlErr('Subquery returned more than 1 value. This is not permitted when the subquery follows =, !=, <, <= , >, >= or when the subquery is used as an expression.'); return r.rows.length?r.rows[0][0]:null; }
+    case 'count': throw sqlErr('In this lab COUNT(*) must be the only column of a SELECT.');
+  }
+  throw sqlErr('Unsupported expression.');
+}
+function execCore(core,db){
+  let tb=null, rows=[{}];
+  if(core.from){ const k=findTableKey(db,core.from); if(!k) throw sqlErr(`Invalid object name '${core.from}'.`); tb=db.tables[k]; rows=tb.rows; }
+  core.items.forEach(it=>{ if(it.star){ if(!tb) throw sqlErr('Must specify table to select from.'); } else validate(it.e,tb); });
+  if(core.where) validate(core.where,tb);
+  let out=rows.filter(r=>{ if(!core.where) return true; const v=ev(core.where,r,db); boolCheck(v,'WHERE'); return v===true; });
+  if(core.items.length===1 && core.items[0].e && core.items[0].e.k==='count') return {cols:[''],types:['int'],rows:[[out.length]]};
+  if(core.top!=null) out=out.slice(0,core.top);
+  const cols=[], types=[];
+  core.items.forEach(it=>{
+    if(it.star){ tb.cols.forEach(c=>{cols.push(c.n); types.push(c.t);}); return; }
+    const c=it.e.k==='col'?colOf(tb,it.e.n):null;
+    cols.push(it.alias || (c?c.n:''));
+    types.push(c?c.t : it.e.k==='lit' ? (typeof it.e.v==='number'?'int':'varchar') : 'any');
+  });
+  const outRows=out.map(r=>{ const vals=[]; core.items.forEach(it=>{ if(it.star) tb.cols.forEach(c=>vals.push(r[c.n])); else vals.push(ev(it.e,r,db)); }); return vals; });
+  return {cols,types,rows:outRows};
+}
+function execSelect(q,db){
+  const first=execCore(q.parts[0].core,db);
+  const cols=first.cols, types=first.types; let rows=first.rows.slice();
+  for(let i=1;i<q.parts.length;i++){
+    const r=execCore(q.parts[i].core,db);
+    if(r.cols.length!==cols.length) throw sqlErr('All queries combined using a UNION, INTERSECT or EXCEPT operator must have an equal number of expressions in their target lists.');
+    const conv=r.rows.map(row=>row.map((v,ci)=>{
+      if(types[ci]==='int'&&typeof v==='string'){ if(isNumStr(v)) return parseFloat(v); throw sqlErr(`Conversion failed when converting the varchar value '${v}' to data type int.`); }
+      if(types[ci]==='varchar'&&typeof v==='number') return String(v);
+      return v;
+    }));
+    rows=rows.concat(conv);
+    if(!q.parts[i].all){ const seen=new Set(); rows=rows.filter(rw=>{const k=JSON.stringify(rw); if(seen.has(k)) return false; seen.add(k); return true;}); }
+  }
+  if(q.order){
+    const keys=q.order.map(o=>{
+      let idx;
+      if(o.e.k==='lit'&&typeof o.e.v==='number'){ idx=o.e.v-1; if(idx<0||idx>=cols.length) throw sqlErr(`The ORDER BY position number ${o.e.v} is out of range of the number of items in the select list.`); }
+      else if(o.e.k==='col'){ idx=cols.findIndex(c=>c.toLowerCase()===o.e.n.toLowerCase()); if(idx<0) throw sqlErr(`Invalid column name '${o.e.n}'.`); }
+      else throw sqlErr('This lab supports ORDER BY a column name or a position number only.');
+      return {idx,desc:o.desc};
+    });
+    rows.sort((x,y)=>{ for(const k of keys){ let a=x[k.idx], b=y[k.idx]; if(a===b) continue; if(a===null) return -1; if(b===null) return 1; const c=(typeof a==='number'&&typeof b==='number')?a-b:String(a).localeCompare(String(b)); if(c) return k.desc?-c:c; } return 0; });
+  }
+  return {cols,types,rows};
+}
+function execScript(db,sql){
+  const res={sets:[],effects:[],delay:0,error:null};
+  const {toks,error}=tokenize(sql);
+  if(error){res.error=error; return res;}
+  let stmts;
+  try{ stmts=parse(toks); }catch(e){ if(e instanceof SqlError){res.error=e.message; return res;} throw e; }
+  try{
+    for(const st of stmts){
+      if(st.k==='select'){ const r=execSelect(st,db); res.sets.push(r); res.effects.push({type:'read',text:`SELECT → ${r.rows.length} row(s) returned`}); }
+      else if(st.k==='delete'){ const k=findTableKey(db,st.tb); if(!k) throw sqlErr(`Invalid object name '${st.tb}'.`); const tb=db.tables[k]; if(st.where) validate(st.where,tb); const keep=[]; let n=0; tb.rows.forEach(r=>{ const hit=st.where? ev(st.where,r,db)===true : true; if(hit) n++; else keep.push(r); }); tb.rows=keep; res.effects.push({type:'write',text:`DELETE FROM ${k} → ${n} row(s) deleted`,table:k,n}); }
+      else if(st.k==='drop'){ const k=findTableKey(db,st.tb); if(!k) throw sqlErr(`Cannot drop the table '${st.tb}', because it does not exist or you do not have permission.`); delete db.tables[k]; res.effects.push({type:'write',text:`DROP TABLE ${k} → table destroyed`,table:k,n:1}); }
+      else if(st.k==='update'){ const k=findTableKey(db,st.tb); if(!k) throw sqlErr(`Invalid object name '${st.tb}'.`); const tb=db.tables[k]; st.sets.forEach(s=>{ if(!colOf(tb,s.c)) throw sqlErr(`Invalid column name '${s.c}'.`); validate(s.e,tb); }); if(st.where) validate(st.where,tb); let n=0; tb.rows.forEach(r=>{ const hit=st.where? ev(st.where,r,db)===true : true; if(!hit) return; n++; st.sets.forEach(s=>{ const c=colOf(tb,s.c); let v=ev(s.e,r,db); if(c.t==='int'&&v!==null) v=toNum(v); else if(v!==null) v=String(v); r[c.n]=v; r.__changed=true; }); }); res.effects.push({type:'write',text:`UPDATE ${k} → ${n} row(s) changed`,table:k,n}); }
+      else if(st.k==='insert'){ const k=findTableKey(db,st.tb); if(!k) throw sqlErr(`Invalid object name '${st.tb}'.`); const tb=db.tables[k]; const cs=st.cols? st.cols.map(c=>{const cc=colOf(tb,c); if(!cc) throw sqlErr(`Invalid column name '${c}'.`); return cc;}) : tb.cols; if(cs.length!==st.vals.length) throw sqlErr('Column name or number of supplied values does not match table definition.'); const r={}; tb.cols.forEach(c=>r[c.n]=null); cs.forEach((c,i)=>{ let v=ev(st.vals[i],{},db); if(c.t==='int'&&v!==null) v=toNum(v); else if(v!==null) v=String(v); r[c.n]=v; }); r.__changed=true; tb.rows.push(r); res.effects.push({type:'write',text:`INSERT INTO ${k} → 1 row added`,table:k,n:1}); }
+      else if(st.k==='wait'){ const v=ev(st.e,{},db); const m=/^(\d+):(\d+):(\d+)/.exec(String(v)); if(!m) throw sqlErr("WAITFOR DELAY expects a time such as '0:0:5'."); const sec=(+m[1])*3600+(+m[2])*60+(+m[3]); res.delay+=sec; res.effects.push({type:'time',text:`WAITFOR DELAY '${v}' → database paused ${sec} s`}); }
+    }
+  }catch(e){ if(e instanceof SqlError) res.error=e.message; else throw e; }
+  return res;
+}
+
+/* ---------- SQL highlighting ---------- */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TKCLS={kw:'tk-kw',string:'tk-str',number:'tk-num',comment:'tk-cmt',ident:'tk-id',var:'tk-var',op:'tk-op',bad:'tk-bad'};
+function regionIsCode(toks,rs,re){
+  if(re<=rs) return false;
+  const over=toks.filter(t=>t.e>rs&&t.s<re);
+  if(!over.length) return false;
+  if(over.length===1){ const t=over[0];
+    if(t.type==='string'&&!t.unterminated&&t.s<rs&&re<=t.e-1) return false;
+    if(t.type==='number'&&t.s>=rs&&t.e<=re) return false; }
+  if(over.length===2&&over[0].type==='op'&&over[0].v==='-'&&over[1].type==='number'&&over[0].s>=rs&&over[1].e<=re&&over[0].e===over[1].s) return false;
+  return true;
+}
+function renderSql(sql,rs=-1,re=-1){
+  const {toks}=tokenize(sql);
+  const code=regionIsCode(toks,rs,re);
+  const cls=new Array(sql.length).fill('');
+  toks.forEach(t=>{ for(let i=t.s;i<t.e&&i<sql.length;i++) cls[i]=TKCLS[t.type]||''; });
+  let html='', cur=null, buf='';
+  const flush=()=>{ if(buf){ html+= cur? `<span class="${cur}">${esc(buf)}</span>` : esc(buf); } buf=''; };
+  for(let i=0;i<sql.length;i++){
+    let c=cls[i]; if(i>=rs&&i<re) c+=(c?' ':'')+'u'+(code?' code':'');
+    if(c!==cur){ flush(); cur=c; }
+    buf+=sql[i];
+  }
+  flush();
+  return {html,code};
+}
+document.querySelectorAll('.sql[data-sql]').forEach(el=>{ el.innerHTML=renderSql(el.dataset.sql).html; });
+document.querySelectorAll('.sql[data-tpl]').forEach(el=>{ const [pre,suf]=el.dataset.tpl.split('{x}'); const x=el.dataset.x; const sql=pre+x+suf; el.innerHTML=renderSql(sql,pre.length,pre.length+x.length).html; });
+
+/* =====================================================================
+   GAME 1: the lab
+   ===================================================================== */
+const LAB_SEED={tables:{
+  PricingSet:{name:'PricingSet',cols:[{n:'Id',t:'int'},{n:'Name',t:'varchar'}],rows:[
+    [1,'DRX_FARM_ AND_ FIELD'],[2,'DRX_PINE_OF_ HIGHLAND'],[3,'DRX_OAK'],[4,'CORNERMART_SELECT'],[5,'APEX_SELECT'],[6,'MAJOR_VALUE'],[7,'MEGAVALU'],[8,'PROSPER NP Gold30'],[9,'BRANDTEST1'],[10,'FW_INDEPENDENT'],[11,'ALDEN OAK GOLD30'],[12,'DTC_FW_IND']
+  ].map(([Id,Name])=>({Id,Name}))},
+  Users:{name:'Users',cols:[{n:'Id',t:'int'},{n:'Username',t:'varchar'},{n:'PasswordHash',t:'varchar'},{n:'Role',t:'varchar'}],rows:[
+    {Id:1,Username:'admin',PasswordHash:'pbkdf2$a91f03c7e2',Role:'Admin'},
+    {Id:2,Username:'j.doe',PasswordHash:'pbkdf2$5be7d21f90',Role:'Editor'},
+    {Id:3,Username:'svc_report',PasswordHash:'pbkdf2$07c4e8aa13',Role:'Service'}
+  ]}
+}};
+const SECRETS=['admin','j.doe','svc_report','pbkdf2$a91f03c7e2','pbkdf2$5be7d21f90','pbkdf2$07c4e8aa13'];
+const cloneDb=db=>({tables:Object.fromEntries(Object.entries(db.tables).map(([k,t])=>[k,{name:t.name,cols:t.cols.map(c=>({...c})),rows:t.rows.map(r=>({...r}))}]))});
+let labDb=cloneDb(LAB_SEED);
+const $=id=>document.getElementById(id);
+
+const MISSIONS=[
+  {id:'all',title:'Return every row of the table',body:'Make the search return all pricing sets, by turning the WHERE clause into something that is always TRUE.',hint:{ctx:'search',mode:'none',x:"' OR 1=1-- "},
+   explain:"Your <code>'</code> closed the text, <code>OR 1=1</code> made the condition true for every row, and <code>-- </code> commented out the leftover <code>%'</code>. On a real system this could expose records the user should never see."},
+  {id:'syntax',title:'Break the query (syntax error)',body:'Send input that makes the SQL unparseable. This is the "break test" scanners do first.',hint:{ctx:'search',mode:'none',x:"drx'"},
+   explain:"An unbalanced quote leaves a text that never ends, so the database can't parse the query: HTTP 500. On the real endpoint the same test returned a normal 200, an early sign there was no SQL behind it."},
+  {id:'errleak',title:'Leak the database version through an error',body:'Error-based technique: make the database try to turn its version text into a number, so the error message contains the version.',hint:{ctx:'search',mode:'none',x:"' AND 1=CONVERT(int, @@version)-- "},
+   explain:"<code>CONVERT(int, @@version)</code> fails, and SQL Server's error message quotes the value it couldn't convert: the full version string. Attackers use the same trick to leak any data. (Turn off detailed errors and it stops working; the injection is still there, which is when attackers switch to blind techniques.)"},
+  {id:'union',title:'Read the hidden Users table',body:'UNION technique: add your own SELECT so its rows are glued onto the results. Both SELECTs need the same number of columns (2), and the first column is a number.',hint:{ctx:'search',mode:'none',x:"zzz' UNION SELECT Id, Username + ' : ' + PasswordHash FROM Users-- "},
+   explain:"The app thinks it's returning pricing sets, but rows 2+ came from <code>Users</code>. <code>zzz</code> makes the real search return nothing, so only the stolen rows show. Try <code>' ORDER BY 3-- </code> to see how attackers count columns first."},
+  {id:'damage',title:'Do damage: delete or drop data',body:'Stacked queries: end the SELECT with ; and start your own statement. Watch the Database panel.',hint:{ctx:'search',mode:'none',x:"'; DROP TABLE Users-- "},
+   explain:"SQL Server ran your second statement with the app's permissions. That's why least privilege matters: if the app's DB user can't drop tables, this fails even when injection exists. Press \"Reset database\" to restore everything."},
+  {id:'time',title:'Time-based: make the response 3+ seconds slower',body:"Blind technique: you can't see output, so you ask the database to wait and measure the delay.",hint:{ctx:'search',mode:'none',x:"'; WAITFOR DELAY '0:0:3'-- "},
+   explain:"The response came back late by the requested time. A scanner treats a delay that matches the request (and scales when you ask for more) as proof. Note: <code>SLEEP(3)</code> fails here, since that's MySQL syntax, which is why scanners try each database's version."},
+  {id:'param',title:'Switch on parameterized queries and replay an attack',body:'Set Protection to "Parameterized query" and send any payload that worked before.',hint:{ctx:'search',mode:'param',x:"' OR 1=1-- "},
+   explain:"The SQL text never changes; your input travels as the value of <code>@p</code>. The database searched for names containing the literal text <code>' OR 1=1-- </code> and found none. Same text, zero effect."},
+  {id:'escape',title:"Beat 'escape quotes' on the Id endpoint",body:"Set Endpoint to \"Get by Id\" and Protection to \"Escape quotes\". Find input that still injects.",hint:{ctx:'id',mode:'escape',x:'0 OR 1=1'},
+   explain:"The Id goes into the query without quotes, so there's nothing for the escaping to protect. <code>0 OR 1=1</code> is pure code. This is why escaping is a weak fix and parameterization is the real one. Now try the same input with Parameterized mode: the framework rejects it with HTTP 400 because it isn't a number."}
+];
+const TIPS={
+  all:"Close the app's text with <code>'</code>, add a condition that is always true, such as <code>OR 1=1</code>, then comment out the leftover <code>%'</code> with <code>-- </code> (two dashes and a space). Shape: <code>' OR &lt;always true&gt;-- </code>",
+  syntax:"One quote with no partner breaks the query: the text it opens never closes. Shape: <code>anything'</code>",
+  errleak:"Close the text with <code>'</code> and add <code>AND 1=</code> followed by a conversion that must fail. <code>CONVERT(int, value)</code> turns a value into a whole number; SQL Server keeps its version text in <code>@@version</code>. End with <code>-- </code>. Shape: <code>' AND 1=CONVERT(int, &lt;text&gt;)-- </code>",
+  union:"Shape: <code>' UNION SELECT &lt;number&gt;, &lt;text&gt; FROM &lt;table&gt;-- </code>. The table is <code>Users</code>, its columns are <code>Id</code>, <code>Username</code>, <code>PasswordHash</code>. SQL Server joins text with <code>+</code>. Type a nonsense word before the quote so the real search finds nothing.",
+  damage:"Finish the app's statement with <code>';</code>, then write your own: <code>DROP TABLE &lt;name&gt;</code> or <code>DELETE FROM &lt;name&gt;</code>. End with <code>-- </code>. Shape: <code>'; &lt;your statement&gt;-- </code>",
+  time:"SQL Server's wait command is <code>WAITFOR DELAY 'h:m:s'</code>, for example <code>'0:0:3'</code> for 3 seconds. Run it as a second statement after <code>';</code> and end with <code>-- </code>. (<code>SLEEP()</code> is MySQL and won't work here.)",
+  param:"No new syntax: change <b>Protection</b> to <b>Parameterized query</b>, then send a payload that worked before, for example the one from mission 1.",
+  escape:"Set <b>Endpoint</b> to <b>Get by Id</b>. Escaping only changes <code>'</code>, and the Id goes into the query with no quotes around it, so you don't need a quote at all. Shape: <code>&lt;number&gt; OR &lt;always true&gt;</code>"
+};
+const tipOpen=new Set();
+const doneSet=new Set();
+function renderMissions(){
+  $('labMissions').innerHTML=MISSIONS.map((m,i)=>`<li class="${doneSet.has(m.id)?'done':''} ${tipOpen.has(m.id)?'tipopen':''}" data-m="${m.id}">
+    <div class="mtitle"><span class="check">${doneSet.has(m.id)?'✓':i+1}</span>${m.title}</div>
+    <div class="mbody">${m.body}</div>
+    <div class="mactions"><button class="chip" data-tip="${m.id}" aria-expanded="${tipOpen.has(m.id)}">💡 ${tipOpen.has(m.id)?'Hide hint':'Hint'}</button><button class="chip" data-hint="${m.id}">Show me the answer</button></div>
+    <div class="tip">${TIPS[m.id]||''}</div><div class="explain">✅ ${m.explain}</div></li>`).join('');
+  $('labScore').textContent=`${doneSet.size} / ${MISSIONS.length} missions`;
+  $('labMissions').querySelectorAll('[data-tip]').forEach(b=>b.onclick=()=>{ const id=b.dataset.tip; tipOpen.has(id)?tipOpen.delete(id):tipOpen.add(id); renderMissions(); });
+  $('labMissions').querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{ const m=MISSIONS.find(x=>x.id===b.dataset.hint); $('labCtx').value=m.hint.ctx; $('labMode').value=m.hint.mode; $('labInput').value=m.hint.x; updateLabCode(); $('labInput').focus(); });
+}
+const TPL={search:["SELECT Id, Name FROM PricingSet WHERE Name LIKE '%","%'"], id:["SELECT Id, Name FROM PricingSet WHERE Id = ",""]};
+function codeFor(ctx,mode){
+  if(ctx==='search'){
+    if(mode==='none') return `// SearchController.cs\nvar sql = "SELECT Id, Name FROM PricingSet WHERE Name LIKE '%"\n          + searchValue + "%'";\nvar rows = db.Query(sql);`;
+    if(mode==='escape') return `// SearchController.cs\nvar safe = searchValue.Replace("'", "''");   // escape quotes\nvar sql = "SELECT Id, Name FROM PricingSet WHERE Name LIKE '%"\n          + safe + "%'";\nvar rows = db.Query(sql);`;
+    return `// SearchController.cs\ncmd.CommandText = "SELECT Id, Name FROM PricingSet WHERE Name LIKE @p";\ncmd.Parameters.AddWithValue("@p", "%" + searchValue + "%");\nvar rows = cmd.ExecuteReader();`;
+  }
+  if(mode==='none') return `// PricingSetController.cs   GET /api/PricingSet?id=...\nstring id = Request.Query["id"];\nvar sql = "SELECT Id, Name FROM PricingSet WHERE Id = " + id;\nvar rows = db.Query(sql);`;
+  if(mode==='escape') return `// PricingSetController.cs   GET /api/PricingSet?id=...\nstring id = Request.Query["id"];\nvar safe = id.Replace("'", "''");   // escape quotes\nvar sql = "SELECT Id, Name FROM PricingSet WHERE Id = " + safe;\nvar rows = db.Query(sql);`;
+  return `// PricingSetController.cs   GET /api/PricingSet?id=...\npublic IActionResult Get(int id)        // typed: model binding\n{\n    cmd.CommandText = "SELECT Id, Name FROM PricingSet WHERE Id = @id";\n    cmd.Parameters.AddWithValue("@id", id);\n    ...`;
+}
+function updateLabCode(){ $('labCode').textContent=codeFor($('labCtx').value,$('labMode').value); }
+function renderDb(prevDb){
+  const order=['PricingSet','Users'];
+  let html='';
+  order.forEach(name=>{
+    const t=labDb.tables[name];
+    if(!t){ html+=`<div class="dropped">✖ Table ${name} was DROPPED (destroyed)</div>`; return; }
+    const prevRows=prevDb&&prevDb.tables[name]?prevDb.tables[name].rows.length:null;
+    const lost=prevRows!==null&&prevRows>t.rows.length?` <span class="tag bad">${prevRows-t.rows.length} row(s) deleted</span>`:'';
+    html+=`<table class="dbt"><caption>${name}${name==='Users'?' <span class="tag neutral">never shown by the app</span>':''}${lost}</caption><tr>${t.cols.map(c=>`<th>${c.n}</th>`).join('')}</tr>`;
+    if(!t.rows.length) html+=`<tr><td colspan="${t.cols.length}" style="color:var(--bad)">(empty)</td></tr>`;
+    t.rows.forEach(r=>{ html+=`<tr class="${r.__changed?'new':''}">${t.cols.map(c=>`<td>${esc(r[c.n]===null?'NULL':r[c.n])}</td>`).join('')}</tr>`; });
+    html+='</table>';
+  });
+  $('labDb').innerHTML=html;
+}
+function addActivity(items){
+  const ol=$('labAct');
+  items.forEach(it=>{ const li=document.createElement('li'); li.className=it.type; li.textContent=it.text; ol.appendChild(li); });
+  ol.scrollTop=ol.scrollHeight;
+}
+let labBusy=false;
+async function labSend(){
+  if(labBusy) return;
+  const ctx=$('labCtx').value, mode=$('labMode').value, input=$('labInput').value, verbose=$('labVerbose').checked;
+  const [pre,suf]=TPL[ctx];
+  const prevDb=cloneDb(labDb);
+  Object.values(labDb.tables).forEach(t=>t.rows.forEach(r=>delete r.__changed));
+  let status=200, body='', res=null, code=false, delay=0;
+  const vulnSql=pre+input+suf;
+  const wouldBeCode=regionIsCode(tokenize(vulnSql).toks,pre.length,pre.length+input.length);
+  const t0=30+Math.floor(Math.random()*15);
+  if(mode==='param'){
+    if(ctx==='search'){
+      $('labSql').innerHTML=renderSql("SELECT Id, Name FROM PricingSet WHERE Name LIKE @p").html+`\n<span class="tk-cmt">-- parameter sent separately, as a value:</span>\n<span class="tk-var">@p</span> <span class="tk-op">=</span> <span class="u">${esc(JSON.stringify('%'+input+'%'))}</span>`;
+      const t=labDb.tables.PricingSet;
+      if(!t){ status=500; body=verbose?JSON.stringify({error:"Invalid object name 'PricingSet'."},null,1):'{"error":"Internal Server Error"}'; addActivity([{type:'err',text:"ERROR: Invalid object name 'PricingSet'."}]); }
+      else { const re=likeRe('%'+input+'%'); const rows=t.rows.filter(r=>re.test(r.Name)); body=JSON.stringify(rows.map(r=>({Id:r.Id,Name:r.Name})),null,1); addActivity([{type:'read',text:`SELECT (parameterized) → ${rows.length} row(s) returned`}]); res={rows}; }
+    } else {
+      if(!/^\s*-?\d+\s*$/.test(input)){
+        status=400; body=JSON.stringify({title:'One or more validation errors occurred.',status:400,errors:{id:[`The value '${input}' is not valid.`]}},null,1);
+        $('labSql').innerHTML='<span class="tk-cmt">-- nothing was sent to the database:\n-- ASP.NET model binding rejected the request because "id" must be an int.</span>';
+        addActivity([{type:'read',text:'(no query: request rejected with 400 before reaching the database)'}]);
+      } else {
+        const id=parseInt(input,10);
+        $('labSql').innerHTML=renderSql("SELECT Id, Name FROM PricingSet WHERE Id = @id").html+`\n<span class="tk-cmt">-- parameter sent separately, as an int:</span>\n<span class="tk-var">@id</span> <span class="tk-op">=</span> <span class="u">${id}</span>`;
+        const t=labDb.tables.PricingSet; const rows=t?t.rows.filter(r=>r.Id===id):[];
+        body=JSON.stringify(rows.map(r=>({Id:r.Id,Name:r.Name})),null,1); addActivity([{type:'read',text:`SELECT (parameterized) → ${rows.length} row(s) returned`}]); res={rows};
+      }
+    }
+    $('labVerdict').className='verdict ok';
+    $('labVerdict').innerHTML= wouldBeCode? '🛡️ Your input stayed DATA. (Without parameterization this same input would have become SQL code.)' : '🛡️ Your input stayed DATA.';
+  } else {
+    const processed= mode==='escape'? input.replace(/'/g,"''") : input;
+    const sql=pre+processed+suf;
+    const r=renderSql(sql,pre.length,pre.length+processed.length);
+    code=r.code;
+    $('labSql').innerHTML=r.html;
+    $('labVerdict').className='verdict '+(code?'bad':'ok');
+    $('labVerdict').innerHTML= code? '⚠️ Your input became SQL CODE: the database is now running instructions you wrote.' : (mode==='escape'&&input.includes("'")? '🛡️ Your quotes were doubled (\'\'), so they stayed inside the text. Input stayed DATA.' : '✔ Your input stayed DATA (inside the quotes / a plain number).');
+    res=execScript(labDb,sql);
+    delay=res.delay;
+    addActivity(res.effects);
+    if(res.error){
+      status=500; addActivity([{type:'err',text:'ERROR: '+res.error}]);
+      body= verbose? JSON.stringify({error:res.error},null,1) : '{"error":"Internal Server Error"}';
+    } else {
+      const set=res.sets[0];
+      body= set? JSON.stringify(set.rows.map(rw=>Object.fromEntries(set.cols.map((c,i)=>[c||('column'+(i+1)),rw[i]]))),null,1) : '[]';
+    }
+  }
+  if(delay>0){
+    labBusy=true; $('labSend').disabled=true; $('labWait').style.display='flex';
+    const ms=Math.min(delay,8)*1000; const start=performance.now();
+    await new Promise(done=>{ const tick=()=>{ const el=performance.now()-start; $('labWaitBar').style.width=Math.min(100,el/ms*100)+'%'; $('labWaitTxt').textContent=`Waiting for the server… ${(el/1000).toFixed(1)} s`; if(el<ms) requestAnimationFrame(tick); else done(); }; tick(); });
+    $('labWait').style.display='none'; $('labSend').disabled=false; labBusy=false;
+  }
+  const timeMs=t0+delay*1000;
+  $('labStatus').innerHTML=` <span class="status s${status}">${status}</span> <span class="mini">· ${timeMs.toLocaleString()} ms</span>`;
+  $('labResp').textContent=body;
+  renderDb(prevDb);
+  // missions
+  const pricing=labDb.tables.PricingSet;
+  const ok=[];
+  if(mode!=='param'&&code&&/\bOR\b/i.test(input)&&!res.error&&res.sets[0]&&pricing&&pricing.rows.length>0&&res.sets[0].rows.length>=pricing.rows.length) ok.push('all');
+  if(status===500&&res&&res.error&&/syntax|Unclosed quotation/i.test(res.error)) ok.push('syntax');
+  if(status===500&&verbose&&/Microsoft SQL Server/.test(body)) ok.push('errleak');
+  if(status===200&&SECRETS.some(s=>body.includes(s))) ok.push('union');
+  if(res&&res.effects&&res.effects.some(e=>e.type==='write'&&e.n>0)) ok.push('damage');
+  if(delay>=3) ok.push('time');
+  if(mode==='param'&&wouldBeCode) ok.push('param');
+  if(ctx==='id'&&mode==='escape'&&code&&res&&!res.error&&res.sets[0]&&res.sets[0].rows.length>1) ok.push('escape');
+  let changed=false; ok.forEach(id=>{ if(!doneSet.has(id)){doneSet.add(id); changed=true;} });
+  if(changed) renderMissions();
+}
+$('labSend').onclick=labSend;
+$('labInput').addEventListener('keydown',e=>{ if(e.key==='Enter') labSend(); });
+$('labCtx').onchange=$('labMode').onchange=updateLabCode;
+$('labReset').onclick=()=>{ labDb=cloneDb(LAB_SEED); renderDb(); addActivity([{type:'read',text:'— database restored from backup —'}]); };
+updateLabCode(); renderDb(); renderMissions();
+
+/* =====================================================================
+   Search engine simulation + the two servers (Game 2)
+   ===================================================================== */
+const G2_NAMES=['DRX_FARM_ AND_ FIELD','DRX_PINE_OF_ HIGHLAND','DRX_OAK','DRX_UNITED_ STORES_ COMPREHENSIVE_861','DRX_UNITED_ STORES_ COMPREHENSIVE_813','DRX_UNITED_ STORES_ COMPREHENSIVE_832','DRX_UNITED_ STORES_ COMPREHENSIVE_795','DRX_THIRD_PARTY_STATION_854','DRX_MAPLE_RETAIL','DRX_BLUE_RIDGE_OUTLET','DRX_HARBOR_SPECIALTY','DRX_NORTHWAY_90','DRX_QUALITY_CARE','DRX_CEDAR_STANDARD','BRANDTEST1','FW_INDEPENDENT','DTC_FW_IND','ALDEN OAK GOLD30','ALDEN OAK NP GOLD90','CORNERMART_SELECT','APEX_SELECT','CORNERMART_SELECT_FW','MAJOR_VALUE','MEGAVALU','PROSPER NP Gold30','PROSPER NP Gold90','UNITED_STORES_METRO_ 426','TestCedarNetworkPricingSet','TestAllNetworks','KESTREL_TIER2','HARTFIELD_BLVD','MERIDIAN_STANDARD','AuAAOkMkVMJd','AuLr6N076b3C','AuJPrOlFmq5a','AuWsOankjmoE','AunUFnm845eD','Au10qT7xLb2K','AuK7068pZr1Q','AuqteR7Fblm3'];
+const G2DB={tables:{PricingSet:{name:'PricingSet',cols:[{n:'Id',t:'int'},{n:'Name',t:'varchar'}],rows:G2_NAMES.map((Name,i)=>({Id:i+1,Name}))}}};
+const fzTokens=t=>t.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=2);
+const fzAll=t=>t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+function grams(w){const g=new Set(); for(let n=2;n<=3;n++) for(let i=0;i+n<=w.length;i++) g.add(w.slice(i,i+n)); return g;}
+const FZ_INDEX=G2_NAMES.map((name,i)=>{const words=fzTokens(name); const set=new Set(); words.forEach(w=>grams(w).forEach(x=>set.add(x))); return {id:i+1,name,words,grams:set,chars:new Set(name.toLowerCase().replace(/[^a-z0-9]/g,''))};});
+// Scoring: whole-word hit (10) + shared 3-grams (2) + shared 2-grams (1) + a tiny bonus per shared character (0.1).
+// Every token of 2+ characters counts, so any extra word, even a random tag, can reshuffle the ranking.
+function fuzzyRows(input){
+  const toks=fzTokens(input); if(!toks.length) return [];
+  return FZ_INDEX.map(d=>{ let s=0; toks.forEach(t=>{ if(d.words.some(w=>w.includes(t))) s+=10; grams(t).forEach(g=>{ if(d.grams.has(g)) s+=g.length===3?2:1; }); new Set(t).forEach(ch=>{ if(d.chars.has(ch)) s+=0.1; }); }); return {d,s}; })
+    .filter(x=>x.s>=1).sort((a,b)=>b.s-a.s||a.d.id-b.d.id).slice(0,10).map(x=>[x.d.id,x.d.name]);
+}
+function fnv(str){let h=0x811c9dc5; for(let i=0;i<str.length;i++){h^=str.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0;} return ('0000000'+h.toString(16)).slice(-8);}
+function hashColor(h){const n=parseInt(h.slice(0,6),16); return `hsl(${n%360},55%,40%)`;}
+function toBody(rows){return JSON.stringify(rows.map(r=>({NetworkPricingSetId:r[0],NetworkPricingSetName:r[1]})));}
+const SERVERS={
+  fuzzy:input=>{ const rows=fuzzyRows(input); const body=toBody(rows); return {status:200,body,rows,hash:fnv(body)}; },
+  sql:input=>{ const db=cloneDb(G2DB); const r=execScript(db,`SELECT Id, Name FROM PricingSet WHERE Name LIKE '%${input}%'`);
+    if(r.error){ const body='{"title":"An error occurred while processing your request.","status":500}'; return {status:500,body,rows:[],hash:fnv(body)}; }
+    const set=r.sets[0]; const rows=set?set.rows.slice(0,10):[]; const body=toBody(rows); return {status:200,body,rows,hash:fnv(body)}; }
+};
+
+/* ---------- "search engine's eyes" widget (step 9) ---------- */
+function updateEyes(){
+  const x=$('eyesInput').value; const pre="... WHERE Name LIKE '%", suf="%'";
+  $('eyesSql').innerHTML=renderSql(pre+x+suf,pre.length,pre.length+x.length).html;
+  const all=fzAll(x);
+  $('eyesTok').innerHTML= all.length? all.map(w=>`<span class="${w.length<2?'drop':''}">${esc(w)}</span>`).join('') : '<span class="drop">(no words)</span>';
+  $('eyesNote').textContent='Crossed-out tokens are too short to count. Quotes, =, (, ), -- and % are dropped entirely. What remains is all the search engine uses.';
+}
+$('eyesInput').addEventListener('input',updateEyes); updateEyes();
+
+/* ---------- Detective game ---------- */
+const EXPERIMENTS=[
+  ['Baseline','DRX'],['TRUE','DRX%\' AND 1=1-- -'],['FALSE','DRX%\' AND 1=2-- -'],['Stray quote','DRX\''],
+  ['FALSE + tag fblv','DRX%\' AND (0=1)-- fblv'],['FALSE + tag kqte','DRX%\' AND (0=1)-- kqte'],
+  ['TRUE, random','DRX%\' AND 6132=6132-- MeByKkd5'],['TRUE, other random','DRX%\' AND 4071=4071-- qT9xBlve'],['Harmless random','probe_521e46']
+];
+let detMap, detRound=1, detLogRows=[];
+function newDetRound(){ detMap=Math.random()<.5?{A:'sql',B:'fuzzy'}:{A:'fuzzy',B:'sql'}; detLogRows=[]; renderDetLog(); $('detResult').innerHTML=''; $('vA').value=''; $('vB').value=''; $('detBodies').style.display='none'; $('detRound').textContent='Round '+detRound; }
+$('detExperiments').innerHTML=EXPERIMENTS.map((e,i)=>`<button class="chip" data-exp="${i}" title="${esc(e[1])}">${esc(e[0])}: ${esc(e[1])}</button>`).join('');
+$('detExperiments').querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{ $('detInput').value=EXPERIMENTS[+b.dataset.exp][1]; detSend(); });
+function detSend(){
+  const x=$('detInput').value;
+  detLogRows.push({x,A:SERVERS[detMap.A](x),B:SERVERS[detMap.B](x)});
+  renderDetLog(); showDetBodies(detLogRows.length-1);
+}
+function cell(r){return `<span class="status s${r.status}">${r.status}</span> · ${r.rows.length} names · <span class="hash" style="background:${hashColor(r.hash)}">${r.hash}</span>`;}
+function renderDetLog(){
+  const tb=$('detLog').querySelector('tbody');
+  tb.innerHTML=detLogRows.map((r,i)=>`<tr data-i="${i}"><td>${i+1}</td><td>${esc(r.x)}</td><td>${cell(r.A)}</td><td>${cell(r.B)}</td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted);font-family:inherit">No experiments yet. Click an experiment button above or type your own.</td></tr>';
+  tb.querySelectorAll('tr[data-i]').forEach(tr=>tr.onclick=()=>showDetBodies(+tr.dataset.i));
+}
+function showDetBodies(i){
+  const r=detLogRows[i], prev=detLogRows[i-1];
+  $('detLog').querySelectorAll('tr').forEach(tr=>tr.classList.toggle('sel',tr.dataset.i==String(i)));
+  const list=(cur,old)=>{ if(cur.status!==200) return '<li style="list-style:none;color:var(--bad)">HTTP 500 error response</li>'; if(!cur.rows.length) return '<li style="list-style:none;color:var(--muted)">(empty list)</li>'; const oldNames=old?old.rows.map(x=>x[1]):null; return cur.rows.map(x=>`<li class="${oldNames&&!oldNames.includes(x[1])?'only':''}">${esc(x[1])}</li>`).join(''); };
+  $('detBodyA').innerHTML=list(r.A,prev&&prev.A); $('detBodyB').innerHTML=list(r.B,prev&&prev.B);
+  $('detBodies').style.display='grid';
+}
+$('detSend').onclick=detSend;
+$('detInput').addEventListener('keydown',e=>{ if(e.key==='Enter') detSend(); });
+$('detClear').onclick=()=>{ detLogRows=[]; renderDetLog(); $('detBodies').style.display='none'; };
+$('detNew').onclick=()=>{ detRound++; newDetRound(); };
+$('detCheck').onclick=()=>{
+  const a=$('vA').value, b=$('vB').value;
+  if(!a||!b){ $('detResult').innerHTML='<div class="verdict neutral">Choose a verdict for both servers first.</div>'; return; }
+  const right=a===detMap.A&&b===detMap.B;
+  const sqlName=detMap.A==='sql'?'A':'B', fzName=detMap.A==='fuzzy'?'A':'B';
+  const last=detLogRows.length? detLogRows[detLogRows.length-1].x : "DRX%' AND (0=1)-- fblv";
+  const pre="SELECT Id, Name FROM PricingSet WHERE Name LIKE '%", suf="%'";
+  const toks=fzAll(last);
+  $('detResult').innerHTML=`<div class="verdict ${right?'ok':'bad'}">${right?'✅ Correct!':'❌ Not quite.'} Server ${sqlName} runs SQL (really vulnerable); server ${fzName} is the search engine (a false positive if a scanner flags it).</div>
+  <p style="margin:10px 0 4px"><b>What each server did with your last input</b> <code>${esc(last)}</code>:</p>
+  <div class="grid2"><div><b>Server ${sqlName} (SQL)</b> glued it into a query:<div class="sql" style="margin-top:6px">${renderSql(pre+last+suf,pre.length,pre.length+last.length).html}</div></div>
+  <div><b>Server ${fzName} (search engine)</b> only saw these words:<div class="tokens" style="margin-top:6px">${toks.map(w=>`<span class="${w.length<2?'drop':''}">${esc(w)}</span>`).join('')||'<span class="drop">(none)</span>'}</div></div></div>
+  <p class="mini" style="margin-top:8px">The giveaways: on the SQL server, TRUE matched the baseline and FALSE was empty, both FALSE variants were identical whatever the tag, and a stray quote caused a 500. On the search engine, TRUE and FALSE were identical, but the tags fblv/kqte changed the answer, and a stray quote did nothing.</p>`;
+};
+newDetRound();
+
+/* ---------- Scanner simulator ---------- */
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const rtag=()=>{const L='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; let s=''; const n=rnd(4,8); for(let i=0;i<n;i++) s+=L[rnd(0,L.length-1)]; return s;};
+function sim(line,cls){ return cls?`<span class="${cls}">${esc(line)}</span>`:esc(line); }
+function similarity(a,b){ const A=a.rows.map(r=>r[1]), B=b.rows.map(r=>r[1]); if(!A.length&&!B.length) return 1; let common=0; A.forEach((x,i)=>{ if(B[i]===x) common++; }); return (2*common)/(A.length+B.length); }
+$('simNaive').onclick=()=>{
+  const tgt=$('simTarget').value, srv=SERVERS[tgt], base='DRX'; const out=[];
+  out.push(sim(`[sqli] target=${tgt==='fuzzy'?'search engine':'SQL server'}  param=SearchValue  base='${base}'  mode=NAIVE`,'d'));
+  let diff=0; const N=8;
+  for(let i=0;i<N;i++){
+    const r1=rnd(1000,9999); let r2=rnd(1000,9999); if(r2===r1) r2++;
+    const T=`${base}%'AND ${r1}=${r1}-- ${rtag()}`, F=`${base}%'AND ${r1}=${r2}-- ${rtag()}`;
+    const a=srv(T), b=srv(F); const d=a.hash!==b.hash; if(d) diff++;
+    out.push(sim(`TRUE  ${T.padEnd(36)} → ${a.hash}`)); out.push(sim(`FALSE ${F.padEnd(36)} → ${b.hash}   ratio=${similarity(a,b).toFixed(2)}  ${d?'DIFFERENT':'same'}`, d?'y':'d'));
+  }
+  const vuln=diff>=Math.ceil(N/2);
+  out.push(''); out.push(sim(`${diff}/${N} TRUE/FALSE pairs differ`, 'd'));
+  out.push(sim(`Detection complete | vulnerable=${vuln}`, vuln?'r':'g'));
+  out.push(sim(tgt==='fuzzy'? (vuln?'→ FALSE POSITIVE: the random numbers and tags changed the search results, not any logic.':'→ correctly not flagged (unusual for this target; run it again).') : (vuln?'→ correct: real SQL injection.':'→ missed it.'), tgt==='fuzzy'&&vuln?'r':'g'));
+  $('simLog').innerHTML=out.join('\n');
+};
+$('simStrict').onclick=()=>{
+  const tgt=$('simTarget').value, srv=SERVERS[tgt], base='DRX'; const out=[];
+  out.push(sim(`[sqli] target=${tgt==='fuzzy'?'search engine':'SQL server'}  param=SearchValue  base='${base}'  mode=STRICT`,'d'));
+  const B1=srv(base), B2=srv(base);
+  const c1=B1.hash===B2.hash; out.push(sim(`1. baseline stable?            ${base} ×2 → ${B1.hash} / ${B2.hash}   ${c1?'✓':'✗'}`, c1?'g':'r'));
+  const T=srv(`${base}%' AND 1=1-- -`), F=srv(`${base}%' AND 1=2-- -`);
+  const c2=T.hash!==F.hash; out.push(sim(`2. classic 1=1 vs 1=2 differ?   → ${T.hash} / ${F.hash}   ${c2?'✓ logic matters':'✗ identical: logic has no effect'}`, c2?'g':'r'));
+  const c3=T.hash===B1.hash; out.push(sim(`3. TRUE same as baseline?       → ${T.hash} / ${B1.hash}   ${c3?'✓':'✗ the word AND changed the answer'}`, c3?'g':'r'));
+  const t1=rtag(), t2=rtag();
+  const F1=srv(`${base}%' AND (0=1)-- ${t1}`), F2=srv(`${base}%' AND (0=1)-- ${t2}`);
+  const c4=F1.hash===F2.hash; out.push(sim(`4. same FALSE, tags ${t1}/${t2}: → ${F1.hash} / ${F2.hash}   ${c4?'✓ comment ignored':'✗ the comment changed the answer: not SQL'}`, c4?'g':'r'));
+  const r=rnd(1000,9999), t3=rtag(), t4=rtag();
+  const T1=srv(`${base}%' AND ${r}=${r}-- ${t3}`), T2=srv(`${base}%' AND ${r}=${r}-- ${t4}`);
+  const c5=T1.hash===T2.hash; out.push(sim(`5. same TRUE, tags ${t3}/${t4}: → ${T1.hash} / ${T2.hash}   ${c5?'✓':'✗ noise changed the answer'}`, c5?'g':'r'));
+  const Q=srv(`${base}'`); const c6=Q.status===500; out.push(sim(`6. stray quote → HTTP ${Q.status}   ${c6?'✓ syntax error (corroborates)':'– no error (no corroboration)'}`, c6?'g':'y'));
+  const vuln=c1&&c2&&c3&&c4&&c5;
+  out.push(''); out.push(sim(`Detection complete | vulnerable=${vuln}`, vuln?'r':'g'));
+  out.push(sim(tgt==='fuzzy'? '→ correct: a fuzzy search, not SQL. No report.' : (vuln?'→ correct: real SQL injection, confirmed with controls.':'→ missed it.'), 'g'));
+  $('simLog').innerHTML=out.join('\n');
+};
+
+/* =====================================================================
+   Quiz
+   ===================================================================== */
+const QUIZ=[
+  {q:'Why is boolean-based blind the SQLi technique most prone to false positives?',o:['Because it sends the most requests','Because it only checks whether two responses differ, and many non-SQL things make responses differ','Because it only works on MySQL','Because it ignores the HTTP status code'],a:1,e:'It never sees an error or data, only "A differs from B". Search engines, caches, timestamps and random content can all make responses differ without any SQL.'},
+  {q:'What does <code>-- MeByKkd5</code> do in a real SQL database?',o:['It runs a function called MeByKkd5','It is a comment: the database ignores it completely','It makes the query wait','It closes the string literal'],a:1,e:'<code>--</code> starts a comment. So for real SQL, changing the tag can never change the answer. In the real case it did, which proves no SQL ran.'},
+  {q:'In the real case, <code>AND 1=1</code> and <code>AND 1=2</code> returned byte-identical bodies. What does that tell you?',o:['The injection is confirmed','The database is caching results','The logic has no effect, so the input is not evaluated as SQL','The scanner sent the wrong payload'],a:2,e:'A real database would return different rows for a true and a false condition. Identical answers mean nothing evaluated the logic. A search engine drops 1, 2 and =, so both are just "aa107068 and".'},
+  {q:'<code>(0=1)-- fblv</code> and <code>(0=1)-- kqte</code> returned different responses. Why is that impossible for real SQLi?',o:['Because 0=1 is always an error','Because SQL ignores everything after --, so both are the same query','Because the server rate-limited the second request','It is possible: databases randomise results'],a:1,e:'Same condition, only the comment differs. A database ignores comments, so it must answer the same. A search engine treats fblv and kqte as words to match, which is what happened.'},
+  {q:'Why does the "SQLite" fingerprint in this case prove nothing?',o:['SQLite cannot be fingerprinted','It came from a word match (SQLITE_VERSION) producing a page closer to the "true" one, and SQLite doesn\'t fit an ASP.NET + Elasticsearch stack','Bright never fingerprints databases','Because the banner was extracted'],a:1,e:'The "true" result came from how the word scored in the search, not from a function running. And extraction returned nothing (value_length=0).'},
+  {q:'Which of these is the real fix for SQL injection?',o:['Escaping quotes','Hiding database error messages','Parameterized queries','A WAF rule blocking OR 1=1'],a:2,e:'Parameterized queries keep the query and the data separate, so input can never become code. The others help or reduce risk but can be bypassed (escaping fails in number contexts, as in lab mission 8).'},
+  {q:'The scan got 142,000 HTTP 400 responses. Is that a security finding?',o:['Yes, it means the API is crashing','No: ASP.NET model binding rejected payloads that didn\'t match the expected types, before any app code ran','Yes, 400 means SQL injection','Only if more than 50% of responses are 400'],a:1,e:'400 "One or more validation errors occurred." is the framework refusing wrongly typed input. It\'s expected and is actually a sign of typed, safer data handling.'}
+];
+let qScore=0, qAns=0;
+$('quiz').innerHTML=QUIZ.map((x,i)=>`<div class="q" data-q="${i}"><b>${i+1}. ${x.q}</b><div class="opts">${x.o.map((o,j)=>`<button data-j="${j}">${o}</button>`).join('')}</div><div class="fb"></div></div>`).join('');
+$('quiz').querySelectorAll('.q').forEach(qd=>{
+  const i=+qd.dataset.q;
+  qd.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(qd.dataset.done) return; qd.dataset.done='1';
+    const j=+b.dataset.j, right=j===QUIZ[i].a;
+    b.classList.add(right?'right':'wrong'); qd.querySelectorAll('button')[QUIZ[i].a].classList.add('right');
+    const fb=qd.querySelector('.fb'); fb.style.display='block'; fb.innerHTML=(right?'✅ ':'❌ ')+QUIZ[i].e;
+    qAns++; if(right) qScore++; $('quizScore').textContent=`Score: ${qScore} / ${qAns}`;
+  });
+});
+
+/* =====================================================================
+   Navigation: active step + progress
+   ===================================================================== */
+const links=[...document.querySelectorAll('#toc a')];
+const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+function onScroll(){
+  const y=window.scrollY+window.innerHeight*0.3; let idx=0;
+  secs.forEach((s,i)=>{ if(s.offsetTop<=y) idx=i; });
+  links.forEach((a,i)=>{ a.classList.toggle('active',i===idx); if(i<idx) a.classList.add('seen'); });
+  const h=document.documentElement.scrollHeight-window.innerHeight;
+  $('prog').style.width=(h>0?Math.min(100,window.scrollY/h*100):0)+'%';
+}
+window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
+</script>
+</body>
+</html>
